@@ -17,10 +17,12 @@ IconXray is a Windows desktop utility that keeps real desktop icons hidden until
 
 ## Settings (UI)
 
-The tray menu includes **Settings...** (no manual config editing required).
+Left-click the tray icon to open **Home**. Right-click for quick actions (Enable/Disable, Settings, Logs, Exit).
 
 Current controls/presets include:
-- Presets: **X-Ray**, **Flashlight** (original feel), **Ghost**, **Twinkle**, **Pinpoint Snap**
+- Home tab: presets (**X-Ray**, **Flashlight**, **Ghost**, **Twinkle**, **Pinpoint Snap**) with descriptions, reveal shape/style, opacity/fade/twinkle controls
+- Settings tab: hotkey, Start with Windows, start in tray on startup, selected-icon visibility, config/log shortcuts
+- About tab: license/legal attribution and GitHub link
 - Reveal shapes: circle, square, diamond, triangle, star
 - Opacity controls: rest visibility (min) and reveal visibility (max)
 - Fade animation controls (speed/timing/FPS)
@@ -41,7 +43,7 @@ cargo build --release -p flashlight-controller
 cargo build --release -p flashlight-hook
 ```
 
-Run `target\release\flashlight.exe` (keep `flashlight_hook.dll` in the same folder).
+Run `target\release\IconXray.exe` (keep `iconxray_hook.dll` in the same folder).
 
 ## Config
 

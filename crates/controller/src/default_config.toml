@@ -45,6 +45,9 @@ twinkle_strength = 25
 # Twinkle cycle speed in milliseconds (higher = slower).
 twinkle_speed_ms = 1400
 
+# Open the Home window when IconXray starts. false = start quietly in tray.
+show_home_on_startup = false
+
 # Settings window position memory.
 settings_window_x = 120
 settings_window_y = 120

@@ -1,4 +1,4 @@
-//! `flashlight_hook.dll`, loaded into `explorer.exe` on the desktop's UI thread.
+//! `iconxray_hook.dll`, loaded into `explorer.exe` on the desktop's UI thread.
 //!
 //! The controller installs [`flashlight_getmsg_proc`] as a `WH_GETMESSAGE` hook on the desktop ListView's thread and
 //! posts the registered ATTACH message to the ListView. When Explorer retrieves that message, the hook proc attaches

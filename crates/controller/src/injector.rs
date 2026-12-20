@@ -1,4 +1,4 @@
-//! Loads `flashlight_hook.dll` into Explorer's desktop thread and removes it again. (internal DLL name kept for build compatibility)
+//! Loads `iconxray_hook.dll` into Explorer's desktop thread and removes it again.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -18,7 +18,7 @@ use windows::core::PCWSTR;
 
 use crate::inspect::send_timeout;
 
-const DLL_NAME: &str = "flashlight_hook.dll";
+const DLL_NAME: &str = "iconxray_hook.dll";
 const DETACH_TIMEOUT_MS: u32 = 2000;
 const ATTACH_WAIT: Duration = Duration::from_secs(3);
 

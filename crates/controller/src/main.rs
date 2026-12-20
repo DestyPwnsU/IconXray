@@ -1,4 +1,4 @@
-//! `flashlight.exe`: the IconXray controller.
+//! `IconXray.exe`: the IconXray controller.
 //!
 //! A GUI-subsystem program: started from Explorer or at logon it runs in the notification area without a console
 //! window. Started from a terminal, it attaches to that terminal for `--help`, `inspect` and log output.

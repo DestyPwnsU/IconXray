@@ -54,10 +54,10 @@ const ATTACH_RETRIES: u32 = 20;
 /// Attach timeouts in a row that are retried quietly before giving up with a notification.
 const MAX_ATTACH_TIMEOUTS: u32 = 3;
 
-const MENU_ENABLED: u32 = 1;
-const MENU_SETTINGS: u32 = 2;
-const MENU_LOGS: u32 = 3;
-const MENU_AUTOSTART: u32 = 4;
+const MENU_HOME: u32 = 1;
+const MENU_ENABLED: u32 = 2;
+const MENU_SETTINGS: u32 = 3;
+const MENU_LOGS: u32 = 4;
 const MENU_EXIT: u32 = 5;
 
 const TITLE: &str = "IconXray";
@@ -78,12 +78,8 @@ enum Attach {
 /// What the window procedure does after the app handled a message.
 enum Outcome {
     Handled,
+    Menu { enabled: bool },
     Default,
-    /// Show the tray menu. Done outside the app borrow, because the menu runs a nested message loop.
-    Menu {
-        enabled: bool,
-        autostart: bool,
-    },
 }
 
 struct App {
@@ -188,6 +184,9 @@ impl App {
         if self.should_attach() {
             self.start_attach_retries();
         }
+        if self.file.show_home_on_startup {
+            self.open_settings(crate::settings_ui::Tab::Home);
+        }
         info!("Running; config {}", self.config_path.display());
     }
 
@@ -195,11 +194,9 @@ impl App {
         match msg {
             m if m == self.taskbar_created && m != 0 => self.on_taskbar_created(),
             WM_TRAY => match (lp.0 & 0xFFFF) as u32 {
-                WM_CONTEXTMENU | NIN_SELECT | NIN_KEYSELECT => {
-                    return Outcome::Menu {
-                        enabled: self.enabled,
-                        autostart: autostart::is_enabled(),
-                    };
+                NIN_SELECT | NIN_KEYSELECT => self.open_settings(crate::settings_ui::Tab::Home),
+                WM_CONTEXTMENU => {
+                    return Outcome::Menu { enabled: self.enabled };
                 }
                 NIN_BALLOONUSERCLICK => open_logs(),
                 _ => {}
@@ -231,22 +228,13 @@ impl App {
         Outcome::Handled
     }
 
-    fn on_menu(&mut self, id: u32) {
+        fn on_menu(&mut self, id: u32) {
         match id {
+            MENU_HOME => self.open_settings(crate::settings_ui::Tab::Home),
             MENU_ENABLED => self.set_enabled(!self.enabled),
-            MENU_SETTINGS => self.open_settings(),
+            MENU_SETTINGS => self.open_settings(crate::settings_ui::Tab::Settings),
             MENU_LOGS => open_logs(),
-            MENU_AUTOSTART => {
-                let on = !autostart::is_enabled();
-                match autostart::set(on) {
-                    Ok(()) => info!("Start with Windows: {on}"),
-                    Err(e) => {
-                        error!("{e:#}");
-                        self.tray.notify(TITLE, &format!("Could not change autostart: {e:#}"));
-                    }
-                }
-            }
-            // WM_CLOSE → DestroyWindow → WM_DESTROY, which detaches outside any borrow of the app.
+            // WM_CLOSE -> DestroyWindow -> WM_DESTROY, which detaches outside any borrow of the app.
             MENU_EXIT => post(self.hwnd.0 as isize, WM_CLOSE),
             _ => {}
         }
@@ -398,8 +386,8 @@ impl App {
 
     // ---- settings -----------------------------------------------------------------------------------------
 
-    fn open_settings(&self) {
-        crate::settings_ui::show(self.hwnd, self.config_path.clone(), &self.file, autostart::is_enabled());
+    fn open_settings(&self, tab: crate::settings_ui::Tab) {
+        crate::settings_ui::show(self.hwnd, self.config_path.clone(), &self.file, autostart::is_enabled(), tab);
     }
 
     fn reload(&mut self) {
@@ -520,35 +508,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
     match with_app(|app| app.handle(msg, wp, lp)) {
         Some(Outcome::Handled) => LRESULT(0),
-        Some(Outcome::Menu { enabled, autostart }) => {
+        Some(Outcome::Menu { enabled }) => {
             let items = [
-                MenuItem::Item {
-                    id: MENU_ENABLED,
-                    text: "Enabled",
-                    checked: enabled,
-                },
-                MenuItem::Item {
-                    id: MENU_SETTINGS,
-                    text: "Settings...",
-                    checked: false,
-                },
-                MenuItem::Item {
-                    id: MENU_LOGS,
-                    text: "Open log folder",
-                    checked: false,
-                },
+                MenuItem::Item { id: MENU_HOME, text: "Open IconXray", checked: false },
                 MenuItem::Separator,
-                MenuItem::Item {
-                    id: MENU_AUTOSTART,
-                    text: "Start with Windows",
-                    checked: autostart,
-                },
+                MenuItem::Item { id: MENU_ENABLED, text: "Enabled", checked: enabled },
+                MenuItem::Item { id: MENU_SETTINGS, text: "Settings...", checked: false },
+                MenuItem::Item { id: MENU_LOGS, text: "Open log folder", checked: false },
                 MenuItem::Separator,
-                MenuItem::Item {
-                    id: MENU_EXIT,
-                    text: "Exit",
-                    checked: false,
-                },
+                MenuItem::Item { id: MENU_EXIT, text: "Exit", checked: false },
             ];
             if let Some(id) = tray::show_menu(hwnd, &items) {
                 with_app(|app| app.on_menu(id));

@@ -1,6 +1,6 @@
 [package]
 name = "flashlight-controller"
-description = "flashlight.exe: tray app that attaches flashlight_hook.dll to the desktop and manages settings."
+description = "IconXray.exe: tray app that attaches the IconXray hook DLL to the desktop and manages settings."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "flashlight"
+name = "IconXray"
 path = "src/main.rs"
 
 [dependencies]

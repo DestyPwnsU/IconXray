@@ -13,18 +13,26 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetDlgItem, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW,
     IsWindowVisible, LoadCursorW, PostMessageW, RegisterClassW, SendMessageW, SetForegroundWindow,
-    SetWindowLongPtrW, SetWindowTextW, ShowWindow, SW_SHOW, WINDOW_STYLE, WM_APP,
+    SetWindowLongPtrW, SetWindowTextW, ShowWindow, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, WINDOW_STYLE, WM_APP,
     WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_HSCROLL, WM_NCDESTROY, WM_SETFONT, WNDCLASSW,
     WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
+use windows::Win32::UI::Shell::ShellExecuteW;
+
 use windows::core::{PCWSTR, w};
 
 use crate::config_file::{self, FileConfig};
 
 pub const WM_SETTINGS_SAVED: u32 = WM_APP + 40;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab { Home, Settings, About }
+
 const CLASS_NAME: PCWSTR = w!("IconXray.Settings");
 
+const ID_TAB_HOME: i32 = 90;
+const ID_TAB_SETTINGS: i32 = 91;
+const ID_TAB_ABOUT: i32 = 92;
 const ID_MODE: i32 = 100;
 const ID_SHAPE: i32 = 117;
 const ID_INNER: i32 = 101;
@@ -53,6 +61,30 @@ const ID_PRESET_FLASHLIGHT: i32 = 131;
 const ID_PRESET_GHOST: i32 = 132;
 const ID_PRESET_TWINKLE: i32 = 133;
 const ID_PRESET_PINPOINT: i32 = 134;
+const ID_PRESET_DESC: i32 = 135;
+const ID_START_IN_TRAY: i32 = 136;
+const ID_CLICK_DESKTOP_MINIMIZE: i32 = 137;
+const ID_OPEN_GITHUB: i32 = 138;
+const ID_LBL_HDR: i32 = 300;
+const ID_LBL_MODE: i32 = 301;
+const ID_LBL_SHAPE: i32 = 302;
+const ID_LBL_INNER_NAME: i32 = 303;
+const ID_LBL_OUTER_NAME: i32 = 304;
+const ID_LBL_RADIUS_NAME: i32 = 305;
+const ID_LBL_IDLE_NAME: i32 = 306;
+const ID_LBL_MAX_NAME: i32 = 307;
+const ID_LBL_FADE_IN_NAME: i32 = 308;
+const ID_LBL_FADE_OUT_NAME: i32 = 309;
+const ID_LBL_FPS_NAME: i32 = 310;
+const ID_LBL_HIDE_NAME: i32 = 311;
+const ID_LBL_TWINKLE_STRENGTH_NAME: i32 = 312;
+const ID_LBL_TWINKLE_SPEED_NAME: i32 = 313;
+const ID_LBL_HOTKEY: i32 = 314;
+const ID_LBL_SETTINGS_HDR: i32 = 315;
+const ID_LBL_SETTINGS_NOTE: i32 = 316;
+const ID_LBL_ABOUT_BODY: i32 = 317;
+const ID_LBL_ABOUT_LICENSE: i32 = 318;
+const ID_LBL_ABOUT_VERSION: i32 = 319;
 
 const ID_LBL_INNER: i32 = 201;
 const ID_LBL_OUTER: i32 = 202;
@@ -69,27 +101,29 @@ const ID_LBL_TWINKLE_SPEED: i32 = 211;
 struct UiState {
     parent: HWND,
     config_path: std::path::PathBuf,
+    tab: Tab,
 }
 
 thread_local! {
     static UI_HWND: RefCell<Option<isize>> = const { RefCell::new(None) };
 }
 
-pub fn show(parent: HWND, config_path: std::path::PathBuf, cfg: &FileConfig, autostart: bool) {
+pub fn show(parent: HWND, config_path: std::path::PathBuf, cfg: &FileConfig, autostart: bool, tab: Tab) {
     unsafe {
         if let Some(hwnd) = UI_HWND.with(|c| *c.borrow()) {
             let hwnd = HWND(hwnd as *mut _);
             if IsWindowVisible(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_SHOW);
                 let _ = SetForegroundWindow(hwnd);
+                set_tab(hwnd, tab);
                 return;
             }
         }
-        let _ = create_window(parent, config_path, cfg.clone(), autostart);
+        let _ = create_window(parent, config_path, cfg.clone(), autostart, tab);
     }
 }
 
-unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: FileConfig, autostart: bool) -> windows::core::Result<HWND> {
+unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: FileConfig, autostart: bool, tab: Tab) -> windows::core::Result<HWND> {
     let instance = GetModuleHandleW(None)?;
     let class = WNDCLASSW {
         lpfnWndProc: Some(wndproc),
@@ -103,16 +137,16 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
 
     let x = if cfg.settings_window_x == 0 { 120 } else { cfg.settings_window_x };
     let y0 = if cfg.settings_window_y == 0 { 120 } else { cfg.settings_window_y };
-    let state = Box::new(UiState { parent, config_path });
+    let state = Box::new(UiState { parent, config_path, tab });
     let hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW,
         CLASS_NAME,
-        w!("IconXray Settings"),
+        w!("IconXray"),
         WS_CAPTION | WS_SYSMENU | WINDOW_STYLE(WS_VISIBLE.0),
         x,
         y0,
-        700,
-        670,
+        730,
+        720,
         None,
         None,
         Some(instance.into()),
@@ -124,27 +158,35 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     let lx = 16i32;
     let cx = 250i32;
     let vw = 280i32;
-    let vx = 540i32;
+    let vx = 545i32;
     let rh = 34i32;
 
-    label(hwnd, font, "Make it yours. Pick a preset, then fine-tune with sliders.", lx, y, 640, 20, 0);
+    button(hwnd, font, ID_TAB_HOME, "Home", lx, y, 90, 28);
+    button(hwnd, font, ID_TAB_SETTINGS, "Settings", lx + 98, y, 90, 28);
+    button(hwnd, font, ID_TAB_ABOUT, "About", lx + 196, y, 90, 28);
+    y += 40;
+
+    label(hwnd, font, "Home - pick a preset, then fine-tune. Changes apply when you click Save && Apply.", lx, y, 680, 20, ID_LBL_HDR);
     y += 28;
     button(hwnd, font, ID_PRESET_XRAY, "X-Ray", lx, y, 90, 28);
     button(hwnd, font, ID_PRESET_FLASHLIGHT, "Flashlight", lx + 98, y, 100, 28);
     button(hwnd, font, ID_PRESET_GHOST, "Ghost", lx + 206, y, 80, 28);
     button(hwnd, font, ID_PRESET_TWINKLE, "Twinkle", lx + 294, y, 90, 28);
     button(hwnd, font, ID_PRESET_PINPOINT, "Pinpoint Snap", lx + 392, y, 120, 28);
-    y += 40;
+    y += 36;
+    label(hwnd, font, preset_desc(0), lx, y, 680, 34, ID_PRESET_DESC);
+    y += 42;
 
-    // Hidden mode combo (presets set mode; selector removed for simplicity).
-    let mode_combo = combo(hwnd, font, ID_MODE, -1000, -1000, 10, 10);
+    label(hwnd, font, "Reveal style (advanced)", lx, y, 200, 20, ID_LBL_MODE);
+    let mode_combo = combo(hwnd, font, ID_MODE, cx, y - 2, 220, 120);
     add_combo(mode_combo, "X-Ray (soft gradient)");
     add_combo(mode_combo, "Flashlight (classic)");
     let mode_sel = if cfg.mode.eq_ignore_ascii_case("flashlight") { 1 } else { 0 };
     SendMessageW(mode_combo, CB_SETCURSEL, Some(WPARAM(mode_sel)), Some(LPARAM(0)));
+    y += rh;
 
 
-    label(hwnd, font, "Reveal shape", lx, y, 200, 20, 0);
+    label(hwnd, font, "Reveal shape", lx, y, 200, 20, ID_LBL_SHAPE);
     let shape_combo = combo(hwnd, font, ID_SHAPE, cx, y - 2, 220, 160);
     add_combo(shape_combo, "Circle");
     add_combo(shape_combo, "Square");
@@ -155,31 +197,31 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     SendMessageW(shape_combo, CB_SETCURSEL, Some(WPARAM(shape_sel)), Some(LPARAM(0)));
     y += rh;
 
-    slider_row(hwnd, font, "Inner clear zone", lx, cx, vw, vx, y, ID_INNER, ID_LBL_INNER, 0, 600, cfg.inner_radius as i32, "px");
+    slider_row(hwnd, font, "Inner clear zone", lx, cx, vw, vx, y, ID_INNER, ID_LBL_INNER, 0, 600, cfg.inner_radius as i32, "px", ID_LBL_INNER_NAME);
     y += rh;
-    slider_row(hwnd, font, "Outer fade zone", lx, cx, vw, vx, y, ID_OUTER, ID_LBL_OUTER, 20, 1000, cfg.outer_radius as i32, "px");
+    slider_row(hwnd, font, "Outer fade zone", lx, cx, vw, vx, y, ID_OUTER, ID_LBL_OUTER, 20, 1000, cfg.outer_radius as i32, "px", ID_LBL_OUTER_NAME);
     y += rh;
-    slider_row(hwnd, font, "Flashlight radius", lx, cx, vw, vx, y, ID_RADIUS, ID_LBL_RADIUS, 20, 1000, cfg.radius as i32, "px");
+    slider_row(hwnd, font, "Flashlight radius", lx, cx, vw, vx, y, ID_RADIUS, ID_LBL_RADIUS, 20, 1000, cfg.radius as i32, "px", ID_LBL_RADIUS_NAME);
     y += rh;
-    slider_row(hwnd, font, "Rest visibility (min)", lx, cx, vw, vx, y, ID_IDLE_OPACITY, ID_LBL_IDLE, 0, 100, cfg.idle_opacity as i32, "%");
+    slider_row(hwnd, font, "Rest visibility (min)", lx, cx, vw, vx, y, ID_IDLE_OPACITY, ID_LBL_IDLE, 0, 100, cfg.idle_opacity as i32, "%", ID_LBL_IDLE_NAME);
     y += rh;
-    slider_row(hwnd, font, "Reveal visibility (max)", lx, cx, vw, vx, y, ID_MAX_OPACITY, ID_LBL_MAX, 1, 100, cfg.max_opacity as i32, "%");
+    slider_row(hwnd, font, "Reveal visibility (max)", lx, cx, vw, vx, y, ID_MAX_OPACITY, ID_LBL_MAX, 1, 100, cfg.max_opacity as i32, "%", ID_LBL_MAX_NAME);
     y += rh;
 
     checkbox(hwnd, font, ID_FADE, "Smooth fade animation", lx, y, 220, 22, cfg.fade);
     checkbox(hwnd, font, ID_TWINKLE, "Gentle twinkle when revealed", cx, y, 260, 22, cfg.twinkle);
     y += rh;
-    slider_row(hwnd, font, "Fade in", lx, cx, vw, vx, y, ID_FADE_IN, ID_LBL_FADE_IN, 0, 2000, cfg.fade_in_ms as i32, "ms");
+    slider_row(hwnd, font, "Fade in", lx, cx, vw, vx, y, ID_FADE_IN, ID_LBL_FADE_IN, 0, 2000, cfg.fade_in_ms as i32, "ms", ID_LBL_FADE_IN_NAME);
     y += rh;
-    slider_row(hwnd, font, "Fade out", lx, cx, vw, vx, y, ID_FADE_OUT, ID_LBL_FADE_OUT, 0, 4000, cfg.fade_out_ms as i32, "ms");
+    slider_row(hwnd, font, "Fade out", lx, cx, vw, vx, y, ID_FADE_OUT, ID_LBL_FADE_OUT, 0, 4000, cfg.fade_out_ms as i32, "ms", ID_LBL_FADE_OUT_NAME);
     y += rh;
-    slider_row(hwnd, font, "Smoothness (FPS)", lx, cx, vw, vx, y, ID_FADE_FPS, ID_LBL_FPS, 10, 100, cfg.fade_fps as i32, "fps");
+    slider_row(hwnd, font, "Smoothness (FPS)", lx, cx, vw, vx, y, ID_FADE_FPS, ID_LBL_FPS, 10, 100, cfg.fade_fps as i32, "fps", ID_LBL_FPS_NAME);
     y += rh;
-    slider_row(hwnd, font, "Hide after idle", lx, cx, vw, vx, y, ID_HIDE_IDLE, ID_LBL_HIDE, 0, 10000, cfg.hide_after_idle_ms as i32, "ms");
+    slider_row(hwnd, font, "Hide after idle", lx, cx, vw, vx, y, ID_HIDE_IDLE, ID_LBL_HIDE, 0, 10000, cfg.hide_after_idle_ms as i32, "ms", ID_LBL_HIDE_NAME);
     y += rh;
-    slider_row(hwnd, font, "Twinkle amount", lx, cx, vw, vx, y, ID_TWINKLE_STRENGTH, ID_LBL_TWINKLE_STRENGTH, 0, 100, cfg.twinkle_strength as i32, "%");
+    slider_row(hwnd, font, "Twinkle amount", lx, cx, vw, vx, y, ID_TWINKLE_STRENGTH, ID_LBL_TWINKLE_STRENGTH, 0, 100, cfg.twinkle_strength as i32, "%", ID_LBL_TWINKLE_STRENGTH_NAME);
     y += rh;
-    slider_row(hwnd, font, "Twinkle speed", lx, cx, vw, vx, y, ID_TWINKLE_SPEED, ID_LBL_TWINKLE_SPEED, 200, 5000, cfg.twinkle_speed_ms as i32, "ms");
+    slider_row(hwnd, font, "Twinkle speed", lx, cx, vw, vx, y, ID_TWINKLE_SPEED, ID_LBL_TWINKLE_SPEED, 200, 5000, cfg.twinkle_speed_ms as i32, "ms", ID_LBL_TWINKLE_SPEED_NAME);
     y += rh;
 
     label(hwnd, font, "Hotkey", lx, y, 120, 20, 0);
@@ -204,8 +246,8 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     Ok(hwnd)
 }
 
-unsafe fn slider_row(parent: HWND, font: HGDIOBJ, name: &str, lx: i32, cx: i32, vw: i32, vx: i32, y: i32, id: i32, val_id: i32, min: i32, max: i32, value: i32, suffix: &str) {
-    label(parent, font, name, lx, y + 4, 220, 20, 0);
+unsafe fn slider_row(parent: HWND, font: HGDIOBJ, name: &str, lx: i32, cx: i32, vw: i32, vx: i32, y: i32, id: i32, val_id: i32, min: i32, max: i32, value: i32, suffix: &str, name_id: i32) {
+    label(parent, font, name, lx, y + 4, 220, 20, name_id);
     let slider = CreateWindowExW(Default::default(), TRACKBAR_CLASSW, PCWSTR::null(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(0x0001), cx, y, vw, 30, Some(parent), Some(HMENU(id as *mut _)), None, None).unwrap_or_default();
     let _ = SendMessageW(slider, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
     let _ = SendMessageW(slider, TBM_SETRANGE, Some(WPARAM(1)), Some(LPARAM(((min as u16 as u32) | ((max as u16 as u32) << 16)) as isize)));
@@ -252,6 +294,36 @@ fn to_wide(s: &str) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
     std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
+
+unsafe fn show_ctrl(parent: HWND, id: i32, show: bool) {
+    if let Ok(h) = GetDlgItem(Some(parent), id) {
+        let _ = ShowWindow(h, if show { SW_SHOW } else { SW_HIDE });
+    }
+}
+fn preset_desc(id: i32) -> &'static str {
+    match id {
+        ID_PRESET_XRAY => "X-Ray: soft gradient reveal around your cursor. Balanced default for everyday use.",
+        ID_PRESET_FLASHLIGHT => "Flashlight: classic circular reveal with the original Desktop Flashlight feel.",
+        ID_PRESET_GHOST => "Ghost: icons stay faintly visible at rest (15%-50%) for a subtle desktop look.",
+        ID_PRESET_TWINKLE => "Twinkle: gentle per-icon sparkle while revealed. No mouse movement needed.",
+        ID_PRESET_PINPOINT => "Pinpoint Snap: tight circle, instant reveal near the cursor to avoid accidental reveals.",
+        _ => "Pick a preset, then fine-tune any setting. Presets are starting points (you can change shape/settings after).",
+    }
+}
+unsafe fn set_tab(hwnd: HWND, tab: Tab) {
+    let home = tab == Tab::Home; let settings = tab == Tab::Settings; let about = tab == Tab::About;
+    for id in [ID_LBL_HDR,ID_PRESET_XRAY,ID_PRESET_FLASHLIGHT,ID_PRESET_GHOST,ID_PRESET_TWINKLE,ID_PRESET_PINPOINT,ID_PRESET_DESC,ID_LBL_MODE,ID_MODE,ID_LBL_SHAPE,ID_SHAPE,
+        ID_INNER,ID_OUTER,ID_RADIUS,ID_IDLE_OPACITY,ID_MAX_OPACITY,ID_FADE,ID_FADE_IN,ID_FADE_OUT,ID_FADE_FPS,ID_HIDE_IDLE,ID_TWINKLE,ID_TWINKLE_STRENGTH,ID_TWINKLE_SPEED,
+        ID_LBL_INNER,ID_LBL_OUTER,ID_LBL_RADIUS,ID_LBL_IDLE,ID_LBL_MAX,ID_LBL_FADE_IN,ID_LBL_FADE_OUT,ID_LBL_FPS,ID_LBL_HIDE,ID_LBL_TWINKLE_STRENGTH,ID_LBL_TWINKLE_SPEED,
+        ID_LBL_INNER_NAME,ID_LBL_OUTER_NAME,ID_LBL_RADIUS_NAME,ID_LBL_IDLE_NAME,ID_LBL_MAX_NAME,ID_LBL_FADE_IN_NAME,ID_LBL_FADE_OUT_NAME,ID_LBL_FPS_NAME,ID_LBL_HIDE_NAME,ID_LBL_TWINKLE_STRENGTH_NAME,ID_LBL_TWINKLE_SPEED_NAME] { show_ctrl(hwnd,id,home); }
+    for id in [ID_LBL_SETTINGS_HDR,ID_LBL_HOTKEY,ID_HOTKEY,ID_AUTOSTART,ID_START_IN_TRAY,ID_ALWAYS_SELECTED,ID_LBL_SETTINGS_NOTE,ID_OPEN_CONFIG,ID_OPEN_LOGS] { show_ctrl(hwnd,id,settings); }
+    for id in [ID_LBL_ABOUT_BODY,ID_LBL_ABOUT_LICENSE,ID_OPEN_GITHUB,ID_LBL_ABOUT_VERSION] { show_ctrl(hwnd,id,about); }
+    let title = match tab { Tab::Home => "IconXray - Home", Tab::Settings => "IconXray - Settings", Tab::About => "IconXray - About" };
+    set_text(hwnd, title);
+    let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
+    if !ptr.is_null() { (*ptr).tab = tab; }
+}
+
 
 unsafe fn set_text(hwnd: HWND, s: &str) {
     let w = to_wide(s);
@@ -313,6 +385,7 @@ unsafe fn update_value_labels(hwnd: HWND) {
 }
 
 unsafe fn apply_preset(hwnd: HWND, preset: i32) {
+    if let Ok(lbl) = GetDlgItem(Some(hwnd), ID_PRESET_DESC) { set_text(lbl, preset_desc(preset)); }
     match preset {
         ID_PRESET_XRAY => {
             set_combo(hwnd, ID_MODE, 0);
@@ -420,6 +493,7 @@ unsafe fn save(parent: HWND, state: &UiState) {
     cfg.twinkle = get_check(parent, ID_TWINKLE);
     cfg.twinkle_strength = get_slider(parent, ID_TWINKLE_STRENGTH);
     cfg.twinkle_speed_ms = get_slider(parent, ID_TWINKLE_SPEED);
+    cfg.show_home_on_startup = !get_check(parent, ID_START_IN_TRAY);
 
     // remember window position
     let mut rc = RECT::default();
@@ -509,10 +583,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     ID_CANCEL => { let _ = DestroyWindow(hwnd); }
                     ID_OPEN_CONFIG => { let _ = crate::app::open_path(&state.config_path); }
                     ID_OPEN_LOGS => { if let Some(dir) = flashlight_win::log::data_dir() { let _ = crate::app::open_path(&dir); } }
-                    ID_ABOUT => {
-                        let msg = to_wide("IconXray\n\nDesktop icon proximity reveal for Windows.\nBased on Desktop Flashlight by LeagueRaINi (MIT).\nModified and maintained by Desty.\nSource: https://github.com/DestyPwnsU/IconXray\n\nThis project is not affiliated with the original author.");
-                        let title = to_wide("About IconXray");
-                        let _ = windows::Win32::UI::WindowsAndMessaging::MessageBoxW(Some(hwnd), PCWSTR(msg.as_ptr()), PCWSTR(title.as_ptr()), windows::Win32::UI::WindowsAndMessaging::MB_OK);
+                    ID_TAB_HOME => { set_tab(hwnd, Tab::Home); }
+                    ID_TAB_SETTINGS => { set_tab(hwnd, Tab::Settings); }
+                    ID_ABOUT => { set_tab(hwnd, Tab::About); }
+                    ID_OPEN_GITHUB => {
+                        let url = to_wide("https://github.com/DestyPwnsU/IconXray");
+                        let _ = ShellExecuteW(None, w!("open"), PCWSTR(url.as_ptr()), None, None, SW_SHOWNORMAL);
                     }
                     ID_PRESET_XRAY | ID_PRESET_FLASHLIGHT | ID_PRESET_GHOST | ID_PRESET_TWINKLE | ID_PRESET_PINPOINT => { apply_preset(hwnd, id); }
                     _ => {}

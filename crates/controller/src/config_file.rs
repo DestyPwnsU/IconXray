@@ -29,6 +29,8 @@ pub struct FileConfig {
     pub twinkle: bool,
     pub twinkle_strength: u32,
     pub twinkle_speed_ms: u32,
+    // App/settings behavior
+    pub show_home_on_startup: bool,
     // UI memory (local convenience)
     pub settings_window_x: i32,
     pub settings_window_y: i32,
@@ -56,6 +58,7 @@ impl Default for FileConfig {
             twinkle: c.twinkle,
             twinkle_strength: c.twinkle_strength_pct,
             twinkle_speed_ms: c.twinkle_speed_ms,
+            show_home_on_startup: false,
             settings_window_x: 120,
             settings_window_y: 120,
         }
