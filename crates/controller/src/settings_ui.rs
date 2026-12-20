@@ -10,11 +10,11 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{TBM_SETPOS, TBM_SETRANGE, TRACKBAR_CLASSW, WC_BUTTONW, WC_COMBOBOXW, WC_STATICW};
 use windows::Win32::UI::WindowsAndMessaging::{
     BS_AUTOCHECKBOX, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CREATESTRUCTW,
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetDlgItem, GetWindowLongPtrW, GetWindowRect,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, EN_KILLFOCUS, GetDlgItem, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW,
-    IsWindowVisible, LoadCursorW, PostMessageW, RegisterClassW, SendMessageW, SetForegroundWindow,
-    SetWindowLongPtrW, SetWindowTextW, ShowWindow, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, WINDOW_STYLE, WM_APP,
-    WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_HSCROLL, WM_NCDESTROY, WM_SETFONT, WNDCLASSW,
+    IsWindowVisible, KillTimer, LoadCursorW, PostMessageW, RegisterClassW, SendMessageW, SetForegroundWindow,
+    SetTimer, SetWindowLongPtrW, SetWindowTextW, ShowWindow, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, WINDOW_STYLE, WM_APP,
+    WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_HSCROLL, WM_NCDESTROY, WM_SETFONT, WM_TIMER, WNDCLASSW,
     WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -51,7 +51,6 @@ const ID_AUTOSTART: i32 = 113;
 const ID_TWINKLE: i32 = 114;
 const ID_TWINKLE_STRENGTH: i32 = 115;
 const ID_TWINKLE_SPEED: i32 = 116;
-const ID_SAVE: i32 = 120;
 const ID_CANCEL: i32 = 121;
 const ID_ABOUT: i32 = 122;
 const ID_OPEN_CONFIG: i32 = 123;
@@ -63,7 +62,6 @@ const ID_PRESET_TWINKLE: i32 = 133;
 const ID_PRESET_PINPOINT: i32 = 134;
 const ID_PRESET_DESC: i32 = 135;
 const ID_START_IN_TRAY: i32 = 136;
-const ID_CLICK_DESKTOP_MINIMIZE: i32 = 137;
 const ID_OPEN_GITHUB: i32 = 138;
 const ID_LBL_HDR: i32 = 300;
 const ID_LBL_MODE: i32 = 301;
@@ -166,7 +164,7 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     button(hwnd, font, ID_TAB_ABOUT, "About", lx + 196, y, 90, 28);
     y += 40;
 
-    label(hwnd, font, "Home - pick a preset, then fine-tune. Changes apply when you click Save && Apply.", lx, y, 680, 20, ID_LBL_HDR);
+    label(hwnd, font, "Home - pick a preset, then fine-tune. Changes save automatically.", lx, y, 680, 20, ID_LBL_HDR);
     y += 28;
     button(hwnd, font, ID_PRESET_XRAY, "X-Ray", lx, y, 90, 28);
     button(hwnd, font, ID_PRESET_FLASHLIGHT, "Flashlight", lx + 98, y, 100, 28);
@@ -232,13 +230,12 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     checkbox(hwnd, font, ID_AUTOSTART, "Start with Windows", cx + 40, y, 220, 22, autostart);
     y += 40;
 
-    button(hwnd, font, ID_SAVE, "Save && Apply", lx, y, 130, 30);
-    button(hwnd, font, ID_CANCEL, "Close", lx + 140, y, 90, 30);
-    button(hwnd, font, ID_OPEN_CONFIG, "Open config file", lx + 240, y, 130, 30);
-    button(hwnd, font, ID_OPEN_LOGS, "Open logs", lx + 380, y, 100, 30);
-    button(hwnd, font, ID_ABOUT, "About", lx + 490, y, 80, 30);
+    button(hwnd, font, ID_CANCEL, "Close", lx, y, 90, 30);
+    button(hwnd, font, ID_OPEN_CONFIG, "Open config file", lx + 100, y, 130, 30);
+    button(hwnd, font, ID_OPEN_LOGS, "Open logs", lx + 240, y, 100, 30);
+    button(hwnd, font, ID_ABOUT, "About", lx + 350, y, 80, 30);
     y += 42;
-    label(hwnd, font, "Tip: Ghost keeps icons faintly visible (15%-50%). Twinkle sparkles when revealed. Pinpoint Snap is a tight, instant reveal around the cursor. Pick any shape you like.", lx, y, 650, 40, 0);
+    label(hwnd, font, "Tip: changes save automatically. Ghost keeps icons faintly visible. Pinpoint Snap is a tight instant reveal. Pick any shape you like.", lx, y, 660, 40, 0);
 
     let _ = ShowWindow(hwnd, SW_SHOW);
     let _ = SetForegroundWindow(hwnd);
@@ -543,6 +540,22 @@ unsafe fn save(parent: HWND, state: &UiState) {
     }
 }
 
+const TIMER_AUTOSAVE: usize = 1;
+const AUTOSAVE_MS: u32 = 350;
+
+unsafe fn schedule_autosave(hwnd: HWND) {
+    // Debounce rapid slider changes; harmless for checkboxes/combos.
+    let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
+    let _ = SetTimer(Some(hwnd), TIMER_AUTOSAVE, AUTOSAVE_MS, None);
+}
+
+unsafe fn save_from_hwnd(hwnd: HWND) {
+    let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
+    if ptr.is_null() { return; }
+    let state = &*ptr;
+    save(hwnd, state);
+}
+
 unsafe fn persist_window_pos(hwnd: HWND) {
     // Save position on close too (best effort).
     let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
@@ -571,15 +584,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_HSCROLL => {
             update_value_labels(hwnd);
+            schedule_autosave(hwnd);
             LRESULT(0)
+        }
+        WM_TIMER => {
+            if wp.0 == TIMER_AUTOSAVE {
+                let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
+                save_from_hwnd(hwnd);
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
         }
         WM_COMMAND => {
             let id = (wp.0 & 0xffff) as i32;
+            let code = ((wp.0 >> 16) & 0xffff) as u16;
             let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
             if !ptr.is_null() {
                 let state = &*ptr;
                 match id {
-                    ID_SAVE => { save(hwnd, state); }
                     ID_CANCEL => { let _ = DestroyWindow(hwnd); }
                     ID_OPEN_CONFIG => { let _ = crate::app::open_path(&state.config_path); }
                     ID_OPEN_LOGS => { if let Some(dir) = flashlight_win::log::data_dir() { let _ = crate::app::open_path(&dir); } }
@@ -590,13 +612,37 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         let url = to_wide("https://github.com/DestyPwnsU/IconXray");
                         let _ = ShellExecuteW(None, w!("open"), PCWSTR(url.as_ptr()), None, None, SW_SHOWNORMAL);
                     }
-                    ID_PRESET_XRAY | ID_PRESET_FLASHLIGHT | ID_PRESET_GHOST | ID_PRESET_TWINKLE | ID_PRESET_PINPOINT => { apply_preset(hwnd, id); }
+                    ID_PRESET_XRAY | ID_PRESET_FLASHLIGHT | ID_PRESET_GHOST | ID_PRESET_TWINKLE | ID_PRESET_PINPOINT => {
+                        apply_preset(hwnd, id);
+                        let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
+                        save_from_hwnd(hwnd);
+                    }
+                    ID_MODE | ID_SHAPE => {
+                        // CBN_SELCHANGE
+                        if code as u32 == windows::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE { save_from_hwnd(hwnd); }
+                    }
+                    ID_FADE | ID_TWINKLE | ID_ALWAYS_SELECTED | ID_AUTOSTART | ID_START_IN_TRAY => {
+                        save_from_hwnd(hwnd);
+                    }
+                    ID_HOTKEY => {
+                        // Save when the user leaves the field to avoid partial-hotkey noise while typing.
+                        if u32::from(code) == EN_KILLFOCUS {
+                            let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
+                            save_from_hwnd(hwnd);
+                        }
+                    }
                     _ => {}
                 }
             }
             LRESULT(0)
         }
-        WM_CLOSE => { persist_window_pos(hwnd); let _ = DestroyWindow(hwnd); LRESULT(0) }
+        WM_CLOSE => {
+            let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
+            save_from_hwnd(hwnd);
+            persist_window_pos(hwnd);
+            let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
         WM_DESTROY => {
             let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
             if !ptr.is_null() {

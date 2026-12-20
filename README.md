@@ -30,6 +30,8 @@ Current controls/presets include:
 - Hotkey, Start with Windows
 - Gentle twinkle option (per-icon sparkle while revealed)
 
+Settings save and apply automatically as you change them; there is no Save & Apply button.
+
 Settings window position is remembered.
 
 ## Status
