@@ -20,7 +20,7 @@ IconXray is a Windows desktop utility that keeps real desktop icons hidden until
 The tray menu includes **Settings...** (no manual config editing required).
 
 Current controls/presets include:
-- Presets: **X-Ray**, **Flashlight** (original feel), **Ghost Mode**, **Twinkle Xmas**
+- Presets: **X-Ray**, **Flashlight** (original feel), **Ghost**, **Twinkle**, **Pinpoint Snap**
 - Reveal shapes: circle, square, diamond, triangle, star
 - Opacity controls: rest visibility (min) and reveal visibility (max)
 - Fade animation controls (speed/timing/FPS)

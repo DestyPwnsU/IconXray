@@ -52,6 +52,7 @@ const ID_PRESET_XRAY: i32 = 130;
 const ID_PRESET_FLASHLIGHT: i32 = 131;
 const ID_PRESET_GHOST: i32 = 132;
 const ID_PRESET_TWINKLE: i32 = 133;
+const ID_PRESET_PINPOINT: i32 = 134;
 
 const ID_LBL_INNER: i32 = 201;
 const ID_LBL_OUTER: i32 = 202;
@@ -128,10 +129,11 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
 
     label(hwnd, font, "Make it yours. Pick a preset, then fine-tune with sliders.", lx, y, 640, 20, 0);
     y += 28;
-    button(hwnd, font, ID_PRESET_XRAY, "X-Ray (default)", lx, y, 140, 28);
-    button(hwnd, font, ID_PRESET_FLASHLIGHT, "Flashlight", lx + 150, y, 110, 28);
-    button(hwnd, font, ID_PRESET_GHOST, "Ghost Mode", lx + 270, y, 110, 28);
-    button(hwnd, font, ID_PRESET_TWINKLE, "Twinkle Xmas", lx + 390, y, 120, 28);
+    button(hwnd, font, ID_PRESET_XRAY, "X-Ray", lx, y, 90, 28);
+    button(hwnd, font, ID_PRESET_FLASHLIGHT, "Flashlight", lx + 98, y, 100, 28);
+    button(hwnd, font, ID_PRESET_GHOST, "Ghost", lx + 206, y, 80, 28);
+    button(hwnd, font, ID_PRESET_TWINKLE, "Twinkle", lx + 294, y, 90, 28);
+    button(hwnd, font, ID_PRESET_PINPOINT, "Pinpoint Snap", lx + 392, y, 120, 28);
     y += 40;
 
     // Hidden mode combo (presets set mode; selector removed for simplicity).
@@ -194,7 +196,7 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     button(hwnd, font, ID_OPEN_LOGS, "Open logs", lx + 380, y, 100, 30);
     button(hwnd, font, ID_ABOUT, "About", lx + 490, y, 80, 30);
     y += 42;
-    label(hwnd, font, "Tip: Ghost Mode keeps icons faintly visible (15%-50%). Twinkle Xmas sparkles icons individually when revealed. Pick any shape you like. Window position is remembered.", lx, y, 650, 40, 0);
+    label(hwnd, font, "Tip: Ghost keeps icons faintly visible (15%-50%). Twinkle sparkles when revealed. Pinpoint Snap is a tight, instant reveal around the cursor. Pick any shape you like.", lx, y, 650, 40, 0);
 
     let _ = ShowWindow(hwnd, SW_SHOW);
     let _ = SetForegroundWindow(hwnd);
@@ -376,6 +378,24 @@ unsafe fn apply_preset(hwnd: HWND, preset: i32) {
             set_slider(hwnd, ID_TWINKLE_STRENGTH, 55);
             set_slider(hwnd, ID_TWINKLE_SPEED, 700);
         }
+        ID_PRESET_PINPOINT => {
+            // Tight precision snap: small circle, instant reveal, no accidental nearby reveals.
+            set_combo(hwnd, ID_MODE, 1);
+            set_combo(hwnd, ID_SHAPE, 0);
+            set_slider(hwnd, ID_RADIUS, 72);
+            set_slider(hwnd, ID_INNER, 20);
+            set_slider(hwnd, ID_OUTER, 90);
+            set_slider(hwnd, ID_IDLE_OPACITY, 0);
+            set_slider(hwnd, ID_MAX_OPACITY, 100);
+            set_check(hwnd, ID_FADE, false);
+            set_slider(hwnd, ID_FADE_IN, 0);
+            set_slider(hwnd, ID_FADE_OUT, 0);
+            set_slider(hwnd, ID_FADE_FPS, 60);
+            set_slider(hwnd, ID_HIDE_IDLE, 0);
+            set_check(hwnd, ID_TWINKLE, false);
+            set_slider(hwnd, ID_TWINKLE_STRENGTH, 0);
+            set_slider(hwnd, ID_TWINKLE_SPEED, 1400);
+        }
         _ => {}
     }
     update_value_labels(hwnd);
@@ -494,7 +514,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         let title = to_wide("About IconXray");
                         let _ = windows::Win32::UI::WindowsAndMessaging::MessageBoxW(Some(hwnd), PCWSTR(msg.as_ptr()), PCWSTR(title.as_ptr()), windows::Win32::UI::WindowsAndMessaging::MB_OK);
                     }
-                    ID_PRESET_XRAY | ID_PRESET_FLASHLIGHT | ID_PRESET_GHOST | ID_PRESET_TWINKLE => { apply_preset(hwnd, id); }
+                    ID_PRESET_XRAY | ID_PRESET_FLASHLIGHT | ID_PRESET_GHOST | ID_PRESET_TWINKLE | ID_PRESET_PINPOINT => { apply_preset(hwnd, id); }
                     _ => {}
                 }
             }
