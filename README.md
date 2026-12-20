@@ -17,7 +17,7 @@ IconXray is a Windows desktop utility that keeps real desktop icons hidden until
 
 ## Settings (UI)
 
-Left-click the tray icon to open **Home**. Right-click for quick actions (Enable/Disable, Settings, Logs, Exit).
+Launching `IconXray.exe` opens **Home** immediately. Start with Windows uses `--tray` and stays in the notification area; left-click the tray icon to open **Home**. Right-click for quick actions (Enable/Disable, Settings, Logs, Exit).
 
 Current controls/presets include:
 - Home tab: presets (**X-Ray**, **Flashlight**, **Ghost**, **Twinkle**, **Pinpoint Snap**) with descriptions, reveal shape/style, opacity/fade/twinkle controls

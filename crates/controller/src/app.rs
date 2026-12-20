@@ -38,6 +38,7 @@ use crate::tray::{self, MenuItem, Tray};
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_CONFIG_CHANGED: u32 = WM_APP + 2;
 const WM_SETTINGS_SAVED: u32 = WM_APP + 40;
+const WM_OPEN_HOME: u32 = WM_APP + 41;
 const WM_HOTKEY_TOGGLE: u32 = WM_APP + 3;
 /// `NIN_KEYSELECT` (`NIN_SELECT | NINF_KEY`): the tray icon was activated with the keyboard.
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
@@ -96,6 +97,8 @@ struct App {
     hotkeys: Option<GlobalHotKeyManager>,
     hotkey: Option<HotKey>,
     _watcher: Option<RecommendedWatcher>,
+    /// True when launched by the Run key (`--tray`); manual launches always open Home.
+    started_by_autostart: bool,
     guard: CrashLoopGuard,
     attach_retries_left: u32,
     /// The last attach failed; no automatic retries until Explorer restarts or the user toggles.
@@ -107,7 +110,7 @@ struct App {
 }
 
 /// Runs the tray app until Exit. The caller holds the single-instance lock (see [`single_instance`]).
-pub fn run(config_path: Option<PathBuf>, console: bool) -> Result<()> {
+pub fn run(config_path: Option<PathBuf>, console: bool, started_by_autostart: bool) -> Result<()> {
     let config_path = match config_path {
         Some(p) => p,
         None => config_file::default_path()?,
@@ -120,7 +123,7 @@ pub fn run(config_path: Option<PathBuf>, console: bool) -> Result<()> {
         crate::console::close_on_ctrl_c(hwnd);
     }
 
-    let app = App::new(hwnd, config_path, file, shared, dll);
+    let app = App::new(hwnd, config_path, file, shared, dll, started_by_autostart);
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     with_app(App::start);
 
@@ -137,7 +140,7 @@ pub fn run(config_path: Option<PathBuf>, console: bool) -> Result<()> {
 }
 
 impl App {
-    fn new(hwnd: HWND, config_path: PathBuf, file: FileConfig, shared: SharedConfigWriter, dll: PathBuf) -> Self {
+    fn new(hwnd: HWND, config_path: PathBuf, file: FileConfig, shared: SharedConfigWriter, dll: PathBuf, started_by_autostart: bool) -> Self {
         // SAFETY: static name.
         let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
         let hotkeys = GlobalHotKeyManager::new()
@@ -163,6 +166,7 @@ impl App {
             hotkeys,
             hotkey: None,
             _watcher: watcher,
+            started_by_autostart,
             guard: CrashLoopGuard::default(),
             attach_retries_left: 0,
             attach_blocked: false,
@@ -184,7 +188,8 @@ impl App {
         if self.should_attach() {
             self.start_attach_retries();
         }
-        if self.file.show_home_on_startup {
+        // Manual launches always show Home. Autostart honors the "Start in tray on startup" setting.
+        if !self.started_by_autostart || self.file.show_home_on_startup {
             self.open_settings(crate::settings_ui::Tab::Home);
         }
         info!("Running; config {}", self.config_path.display());
@@ -208,6 +213,7 @@ impl App {
             WM_SETTINGS_SAVED => {
                 unsafe { SetTimer(Some(self.hwnd), TIMER_RELOAD, RELOAD_DEBOUNCE_MS, None) };
             }
+            WM_OPEN_HOME => self.open_settings(crate::settings_ui::Tab::Home),
             WM_HOTKEY_TOGGLE => self.set_enabled(!self.enabled),
             WM_TIMER => match wp.0 {
                 TIMER_HEALTH => self.health_check(),
@@ -569,6 +575,14 @@ pub fn single_instance() -> Result<Option<Owned<HANDLE>>> {
         let handle = Owned::new(handle);
         Ok((!already_running).then_some(handle))
     }
+}
+
+/// Ask the running instance to show Home. Used when the EXE is launched a second time.
+pub fn focus_existing() -> bool {
+    // Broadcast: the hidden controller window is zero-sized and can be missed by FindWindowW.
+    // WM_OPEN_HOME is ours, so other top-level windows simply ignore it.
+    // SAFETY: custom message with no pointers; PostMessageW is cross-thread safe.
+    unsafe { PostMessageW(None, WM_OPEN_HOME, WPARAM(0), LPARAM(0)).is_ok() }
 }
 
 /// Watches the settings file's folder (editors often replace the file) and posts WM_CONFIG_CHANGED.

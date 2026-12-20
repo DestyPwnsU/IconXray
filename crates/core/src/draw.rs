@@ -25,16 +25,6 @@ pub struct ItemState {
     pub now_ms: u64,
 }
 
-fn shape_id(config: &Config) -> u8 {
-    match config.shape {
-        crate::config::RevealShape::Circle => 0,
-        crate::config::RevealShape::Square => 1,
-        crate::config::RevealShape::Diamond => 2,
-        crate::config::RevealShape::Triangle => 3,
-        crate::config::RevealShape::Star => 4,
-    }
-}
-
 /// True if `rect` lies within `radius_px` of the cursor. No cursor (not over the desktop) means false.
 pub fn near_cursor(cursor: Option<Point>, rect: Rect, radius_px: u32) -> bool {
     cursor.is_some_and(|p| rect.within_radius(p, radius_px))

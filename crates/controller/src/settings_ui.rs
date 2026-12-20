@@ -152,28 +152,30 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     )?;
 
     let font = GetStockObject(DEFAULT_GUI_FONT);
-    let mut y = 12i32;
     let lx = 16i32;
     let cx = 250i32;
     let vw = 280i32;
     let vx = 545i32;
-    let rh = 34i32;
+    let rh = 30i32;
+    let panel_y = 44i32;
 
-    button(hwnd, font, ID_TAB_HOME, "Home", lx, y, 90, 28);
-    button(hwnd, font, ID_TAB_SETTINGS, "Settings", lx + 98, y, 90, 28);
-    button(hwnd, font, ID_TAB_ABOUT, "About", lx + 196, y, 90, 28);
-    y += 40;
+    // Tabs stay fixed at the top.
+    button(hwnd, font, ID_TAB_HOME, "Home", lx, 12, 90, 28);
+    button(hwnd, font, ID_TAB_SETTINGS, "Settings", lx + 98, 12, 90, 28);
+    button(hwnd, font, ID_TAB_ABOUT, "About", lx + 196, 12, 90, 28);
 
+    // ---- Home panel --------------------------------------------------------------------------------------
+    let mut y = panel_y;
     label(hwnd, font, "Home - pick a preset, then fine-tune. Changes save automatically.", lx, y, 680, 20, ID_LBL_HDR);
-    y += 28;
+    y += 24;
     button(hwnd, font, ID_PRESET_XRAY, "X-Ray", lx, y, 90, 28);
     button(hwnd, font, ID_PRESET_FLASHLIGHT, "Flashlight", lx + 98, y, 100, 28);
     button(hwnd, font, ID_PRESET_GHOST, "Ghost", lx + 206, y, 80, 28);
     button(hwnd, font, ID_PRESET_TWINKLE, "Twinkle", lx + 294, y, 90, 28);
     button(hwnd, font, ID_PRESET_PINPOINT, "Pinpoint Snap", lx + 392, y, 120, 28);
-    y += 36;
+    y += 32;
     label(hwnd, font, preset_desc(0), lx, y, 680, 34, ID_PRESET_DESC);
-    y += 42;
+    y += 38;
 
     label(hwnd, font, "Reveal style (advanced)", lx, y, 200, 20, ID_LBL_MODE);
     let mode_combo = combo(hwnd, font, ID_MODE, cx, y - 2, 220, 120);
@@ -182,7 +184,6 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     let mode_sel = if cfg.mode.eq_ignore_ascii_case("flashlight") { 1 } else { 0 };
     SendMessageW(mode_combo, CB_SETCURSEL, Some(WPARAM(mode_sel)), Some(LPARAM(0)));
     y += rh;
-
 
     label(hwnd, font, "Reveal shape", lx, y, 200, 20, ID_LBL_SHAPE);
     let shape_combo = combo(hwnd, font, ID_SHAPE, cx, y - 2, 220, 160);
@@ -220,23 +221,42 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     slider_row(hwnd, font, "Twinkle amount", lx, cx, vw, vx, y, ID_TWINKLE_STRENGTH, ID_LBL_TWINKLE_STRENGTH, 0, 100, cfg.twinkle_strength as i32, "%", ID_LBL_TWINKLE_STRENGTH_NAME);
     y += rh;
     slider_row(hwnd, font, "Twinkle speed", lx, cx, vw, vx, y, ID_TWINKLE_SPEED, ID_LBL_TWINKLE_SPEED, 200, 5000, cfg.twinkle_speed_ms as i32, "ms", ID_LBL_TWINKLE_SPEED_NAME);
-    y += rh;
 
-    label(hwnd, font, "Hotkey", lx, y, 120, 20, 0);
-    let hot = edit_text(hwnd, font, ID_HOTKEY, cx, y - 2, 220, 24, &cfg.hotkey);
+    // ---- Settings panel (same area; only one panel is visible at a time) ----------------------------------
+    let mut sy = panel_y;
+    label(hwnd, font, "Settings - app behavior and shortcuts", lx, sy, 680, 20, ID_LBL_SETTINGS_HDR);
+    sy += 28;
+    label(hwnd, font, "Hotkey", lx, sy + 4, 120, 20, ID_LBL_HOTKEY);
+    let hot = edit_text(hwnd, font, ID_HOTKEY, cx, sy, 220, 24, &cfg.hotkey);
     let _ = hot;
-    y += rh;
-    checkbox(hwnd, font, ID_ALWAYS_SELECTED, "Keep selected icons visible", lx, y, 260, 22, cfg.always_show_selected);
-    checkbox(hwnd, font, ID_AUTOSTART, "Start with Windows", cx + 40, y, 220, 22, autostart);
-    y += 40;
+    sy += rh;
+    checkbox(hwnd, font, ID_AUTOSTART, "Start with Windows", lx, sy, 260, 22, autostart);
+    sy += 30;
+    checkbox(hwnd, font, ID_START_IN_TRAY, "Start in tray on startup", lx, sy, 260, 22, !cfg.show_home_on_startup);
+    sy += 30;
+    checkbox(hwnd, font, ID_ALWAYS_SELECTED, "Keep selected icons visible", lx, sy, 280, 22, cfg.always_show_selected);
+    sy += 38;
+    label(hwnd, font, "Changes save automatically. Start in tray applies to Start with Windows; launching IconXray yourself always opens Home.", lx, sy, 660, 40, ID_LBL_SETTINGS_NOTE);
 
-    button(hwnd, font, ID_CANCEL, "Close", lx, y, 90, 30);
-    button(hwnd, font, ID_OPEN_CONFIG, "Open config file", lx + 100, y, 130, 30);
-    button(hwnd, font, ID_OPEN_LOGS, "Open logs", lx + 240, y, 100, 30);
-    button(hwnd, font, ID_ABOUT, "About", lx + 350, y, 80, 30);
-    y += 42;
-    label(hwnd, font, "Tip: changes save automatically. Ghost keeps icons faintly visible. Pinpoint Snap is a tight instant reveal. Pick any shape you like.", lx, y, 660, 40, 0);
+    // ---- About panel -------------------------------------------------------------------------------------
+    let mut ay = panel_y;
+    label(hwnd, font, "IconXray reveals the real desktop icons near your cursor. Free and open source (MIT).", lx, ay, 660, 40, ID_LBL_ABOUT_BODY);
+    ay += 54;
+    label(hwnd, font, "Based on Desktop Flashlight by LeagueRaINi (MIT). IconXray is a free MIT spinoff by DestyPwnsU.", lx, ay, 660, 40, ID_LBL_ABOUT_LICENSE);
+    ay += 54;
+    label(hwnd, font, "Status: early beta - no formal version yet.", lx, ay, 660, 20, ID_LBL_ABOUT_VERSION);
+    ay += 34;
+    button(hwnd, font, ID_OPEN_GITHUB, "Visit GitHub", lx, ay, 130, 28);
 
+    // ---- Shared footer (visible on every tab) ------------------------------------------------------------
+    let fy = 600i32;
+    button(hwnd, font, ID_CANCEL, "Close", lx, fy, 90, 30);
+    button(hwnd, font, ID_OPEN_CONFIG, "Open config file", lx + 100, fy, 140, 30);
+    button(hwnd, font, ID_OPEN_LOGS, "Open logs", lx + 250, fy, 110, 30);
+    button(hwnd, font, ID_ABOUT, "About", lx + 370, fy, 90, 30);
+    label(hwnd, font, "Tip: changes save automatically. Ghost keeps icons faintly visible. Pinpoint Snap is a tight instant reveal. Pick any shape you like.", lx, fy + 40, 660, 30, 0);
+
+    set_tab(hwnd, tab);
     let _ = ShowWindow(hwnd, SW_SHOW);
     let _ = SetForegroundWindow(hwnd);
     UI_HWND.with(|c| *c.borrow_mut() = Some(hwnd.0 as isize));
@@ -308,19 +328,28 @@ fn preset_desc(id: i32) -> &'static str {
     }
 }
 unsafe fn set_tab(hwnd: HWND, tab: Tab) {
-    let home = tab == Tab::Home; let settings = tab == Tab::Settings; let about = tab == Tab::About;
-    for id in [ID_LBL_HDR,ID_PRESET_XRAY,ID_PRESET_FLASHLIGHT,ID_PRESET_GHOST,ID_PRESET_TWINKLE,ID_PRESET_PINPOINT,ID_PRESET_DESC,ID_LBL_MODE,ID_MODE,ID_LBL_SHAPE,ID_SHAPE,
-        ID_INNER,ID_OUTER,ID_RADIUS,ID_IDLE_OPACITY,ID_MAX_OPACITY,ID_FADE,ID_FADE_IN,ID_FADE_OUT,ID_FADE_FPS,ID_HIDE_IDLE,ID_TWINKLE,ID_TWINKLE_STRENGTH,ID_TWINKLE_SPEED,
-        ID_LBL_INNER,ID_LBL_OUTER,ID_LBL_RADIUS,ID_LBL_IDLE,ID_LBL_MAX,ID_LBL_FADE_IN,ID_LBL_FADE_OUT,ID_LBL_FPS,ID_LBL_HIDE,ID_LBL_TWINKLE_STRENGTH,ID_LBL_TWINKLE_SPEED,
-        ID_LBL_INNER_NAME,ID_LBL_OUTER_NAME,ID_LBL_RADIUS_NAME,ID_LBL_IDLE_NAME,ID_LBL_MAX_NAME,ID_LBL_FADE_IN_NAME,ID_LBL_FADE_OUT_NAME,ID_LBL_FPS_NAME,ID_LBL_HIDE_NAME,ID_LBL_TWINKLE_STRENGTH_NAME,ID_LBL_TWINKLE_SPEED_NAME] { show_ctrl(hwnd,id,home); }
-    for id in [ID_LBL_SETTINGS_HDR,ID_LBL_HOTKEY,ID_HOTKEY,ID_AUTOSTART,ID_START_IN_TRAY,ID_ALWAYS_SELECTED,ID_LBL_SETTINGS_NOTE,ID_OPEN_CONFIG,ID_OPEN_LOGS] { show_ctrl(hwnd,id,settings); }
-    for id in [ID_LBL_ABOUT_BODY,ID_LBL_ABOUT_LICENSE,ID_OPEN_GITHUB,ID_LBL_ABOUT_VERSION] { show_ctrl(hwnd,id,about); }
+    let home = tab == Tab::Home;
+    let settings = tab == Tab::Settings;
+    let about = tab == Tab::About;
+    for id in [
+        ID_LBL_HDR, ID_PRESET_XRAY, ID_PRESET_FLASHLIGHT, ID_PRESET_GHOST, ID_PRESET_TWINKLE, ID_PRESET_PINPOINT, ID_PRESET_DESC,
+        ID_LBL_MODE, ID_MODE, ID_LBL_SHAPE, ID_SHAPE,
+        ID_INNER, ID_OUTER, ID_RADIUS, ID_IDLE_OPACITY, ID_MAX_OPACITY, ID_FADE, ID_FADE_IN, ID_FADE_OUT, ID_FADE_FPS, ID_HIDE_IDLE,
+        ID_TWINKLE, ID_TWINKLE_STRENGTH, ID_TWINKLE_SPEED,
+        ID_LBL_INNER, ID_LBL_OUTER, ID_LBL_RADIUS, ID_LBL_IDLE, ID_LBL_MAX, ID_LBL_FADE_IN, ID_LBL_FADE_OUT, ID_LBL_FPS, ID_LBL_HIDE,
+        ID_LBL_TWINKLE_STRENGTH, ID_LBL_TWINKLE_SPEED,
+        ID_LBL_INNER_NAME, ID_LBL_OUTER_NAME, ID_LBL_RADIUS_NAME, ID_LBL_IDLE_NAME, ID_LBL_MAX_NAME, ID_LBL_FADE_IN_NAME,
+        ID_LBL_FADE_OUT_NAME, ID_LBL_FPS_NAME, ID_LBL_HIDE_NAME, ID_LBL_TWINKLE_STRENGTH_NAME, ID_LBL_TWINKLE_SPEED_NAME,
+    ] { show_ctrl(hwnd, id, home); }
+    for id in [ID_LBL_SETTINGS_HDR, ID_LBL_HOTKEY, ID_HOTKEY, ID_AUTOSTART, ID_START_IN_TRAY, ID_ALWAYS_SELECTED, ID_LBL_SETTINGS_NOTE] {
+        show_ctrl(hwnd, id, settings);
+    }
+    for id in [ID_LBL_ABOUT_BODY, ID_LBL_ABOUT_LICENSE, ID_OPEN_GITHUB, ID_LBL_ABOUT_VERSION] { show_ctrl(hwnd, id, about); }
     let title = match tab { Tab::Home => "IconXray - Home", Tab::Settings => "IconXray - Settings", Tab::About => "IconXray - About" };
     set_text(hwnd, title);
     let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
     if !ptr.is_null() { (*ptr).tab = tab; }
 }
-
 
 unsafe fn set_text(hwnd: HWND, s: &str) {
     let w = to_wide(s);
@@ -607,7 +636,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     ID_OPEN_LOGS => { if let Some(dir) = flashlight_win::log::data_dir() { let _ = crate::app::open_path(&dir); } }
                     ID_TAB_HOME => { set_tab(hwnd, Tab::Home); }
                     ID_TAB_SETTINGS => { set_tab(hwnd, Tab::Settings); }
-                    ID_ABOUT => { set_tab(hwnd, Tab::About); }
+                    ID_TAB_ABOUT | ID_ABOUT => { set_tab(hwnd, Tab::About); }
                     ID_OPEN_GITHUB => {
                         let url = to_wide("https://github.com/DestyPwnsU/IconXray");
                         let _ = ShellExecuteW(None, w!("open"), PCWSTR(url.as_ptr()), None, None, SW_SHOWNORMAL);

@@ -13,8 +13,13 @@ use windows::core::{PCWSTR, w};
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const VALUE_NAME: PCWSTR = w!("IconXray");
 
-/// The command stored in the Run key: this executable, quoted.
+/// The command stored in the Run key: this executable, quoted, with the silent-tray flag.
 fn command() -> Result<String> {
+    Ok(format!("{} --tray", legacy_command()?))
+}
+
+/// The old command (no flag), still accepted so existing Run entries stay enabled.
+fn legacy_command() -> Result<String> {
     let exe = std::env::current_exe().context("locating IconXray executable")?;
     Ok(format!("\"{}\"", exe.display()))
 }
@@ -43,10 +48,11 @@ fn read() -> Option<String> {
 
 /// True if the Run entry exists and starts this executable.
 pub fn is_enabled() -> bool {
-    match (read(), command()) {
-        (Some(stored), Ok(cmd)) => stored.eq_ignore_ascii_case(&cmd),
-        _ => false,
-    }
+    let Some(stored) = read() else { return false };
+    let current = command().ok();
+    let legacy = legacy_command().ok();
+    current.is_some_and(|cmd| stored.eq_ignore_ascii_case(&cmd))
+        || legacy.is_some_and(|cmd| stored.eq_ignore_ascii_case(&cmd))
 }
 
 pub fn set(enabled: bool) -> Result<()> {

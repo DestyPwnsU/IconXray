@@ -23,13 +23,16 @@ use simplelog::{ColorChoice, CombinedLogger, LevelFilter, SharedLogger, TermLogg
 
 /// IconXray: reveals desktop icons near the mouse cursor.
 ///
-/// Without a command it runs in the notification area until you choose Exit from its menu.
+/// Without a command it opens the Home window; `--tray` starts silently in the notification area.
 #[derive(Parser)]
 #[command(name = "iconxray", version)]
 struct Cli {
     /// Settings file [default: %APPDATA%\IconXray\config.toml, created on first start; legacy DesktopFlashlight path is migrated if found]
     #[arg(long, value_name = "PATH")]
     config: Option<PathBuf>,
+    /// Start silently in the tray (used by Start with Windows)
+    #[arg(long, global = true)]
+    tray: bool,
     /// Debug logging
     #[arg(short, long, global = true)]
     verbose: bool,
@@ -75,10 +78,14 @@ fn main() -> ExitCode {
         match app::single_instance() {
             Ok(Some(lock)) => Some(lock),
             Ok(None) => {
-                app::message_box(
-                    "IconXray is already running. Look for its icon in the notification area.",
-                    false,
-                );
+                // A second manual launch should bring the running instance's Home window forward.
+                // Autostart duplicates simply exit quietly.
+                if !cli.tray && !app::focus_existing() {
+                    app::message_box(
+                        "IconXray is already running, but its window could not be reached.",
+                        false,
+                    );
+                }
                 return ExitCode::SUCCESS;
             }
             Err(e) => {
@@ -93,7 +100,7 @@ fn main() -> ExitCode {
 
     let result = match cli.command {
         Some(Command::Inspect) => inspect::run(),
-        None => app::run(cli.config, console),
+        None => app::run(cli.config, console, cli.tray),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
