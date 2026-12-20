@@ -1,1 +1,11 @@
-/target
+/target/
+**/*.rs.bk
+
+# Local planning records (do not publish)
+/TODO/
+/ACCOMPLISHMENTS/
+/docs/checkpoints/
+/docs/TESTING.md
+
+# Local/private notes
+*.local.md
