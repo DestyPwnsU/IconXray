@@ -1,53 +1,52 @@
-<p align="center"><img src="assets/icon/png/icon-128.png" alt="Desktop Flashlight icon" width="96"></p>
+<p align="center"><img src="assets/icon/png/icon-128.png" alt="IconXray icon" width="96"></p>
 
-# Desktop Flashlight
+# IconXray
 
-Hides your Windows desktop icons and reveals only the ones near the mouse cursor, like a flashlight. Made for OLED
-monitors: a mostly empty desktop to avoid burn-in, without toggling icons by hand.
+IconXray is a Windows desktop utility that keeps real desktop icons hidden until your cursor approaches, then reveals them smoothly (flashlight/X-Ray style). It is made for people who want a clean desktop (especially on OLED) without losing normal desktop icon behavior.
 
-<p align="center"><img src="assets/preview/preview.gif" alt="Icons fading in near the cursor on a dark desktop" width="960"></p>
+> **Independent spinoff (MIT):** IconXray is based on [Desktop Flashlight](https://github.com/LeagueRaINi/desktop-flashlight) by [LeagueRaINi](https://github.com/LeagueRaINi).  
+> Original project and core concept: Desktop Flashlight (MIT). IconXray is an independent rebrand/spinoff with its own changes and direction.  
+> Not affiliated with or endorsed by LeagueRaINi or Wallpaper Engine.
 
-- Icons near the cursor fade in, the rest fade out; after the mouse rests for a moment, the lit ones fade out too.
-- The real desktop keeps working: double-click, right-click menu, rename, drag and drop, Ctrl+A, Win+D. Selected
-  icons and the icon being renamed stay visible while you work on the desktop.
-- No overlay window and no polling: work happens only while the mouse moves over the desktop or a fade runs.
-- Lives in the notification area: on/off toggle, global hotkey (Ctrl+Alt+F), optional start with Windows.
-- Settings in a small TOML file, applied as soon as you save it.
-- Re-attaches by itself after Explorer restarts, and turns itself off if Explorer keeps crashing right after it
-  attaches.
-- The radius is in logical pixels, so it looks the same on monitors with different scaling.
+## What it does
 
-Windows 10/11, x64.
+- Hides desktop icons when you?re not using them, reveals icons near the mouse cursor.
+- Smooth fade behavior (configurable). Real desktop behavior stays intact: double-click, right-click, rename, drag/drop, selection, Win+D.
+- No overlay window and no constant polling; work happens on desktop mouse/fade events.
+- Tray app controls: enable/disable, open settings, open log folder, start with Windows, exit.
+- Fails safe: **Exit** restores icons immediately.
 
-## Quick start
+## Status
 
-Download the zip from the [latest release](https://github.com/LeagueRaINi/desktop-flashlight/releases/latest),
-extract it anywhere and run `flashlight.exe`. Or build it yourself:
+Early spinoff baseline (Windows 10/11 x64). Built from the Desktop Flashlight MIT codebase and being reworked into IconXray.
 
-```
-cargo build --workspace --release
-target\release\flashlight.exe
+## Quick start (source build)
+
+```powershell
+cargo build --release -p flashlight-controller
+cargo build --release -p flashlight-hook
 ```
 
-Desktop Flashlight starts in the notification area (no window). Move the mouse over the desktop. Right-click the
-tray icon for **Enabled**, **Open settings**, **Open log folder**, **Start with Windows** and **Exit**; **Exit**
-brings every icon back immediately.
+Run `target\release\flashlight.exe` (keep `flashlight_hook.dll` in the same folder).
 
-> **If icons ever stay hidden:** Task Manager → **Windows Explorer** → **Restart**, or run
-> `taskkill /f /im explorer.exe && start explorer.exe`. See [Safety and recovery](docs/safety-and-recovery.md).
+## Safety / recovery
 
-## Documentation
+This tool works by hooking Explorer's desktop icon ListView (inside Explorer). That is inherently invasive.
 
-| Document | Contents |
-| --- | --- |
-| [Installation](docs/installation.md) | Requirements, building, files on disk, uninstalling |
-| [Usage](docs/usage.md) | The tray app and its menu, hotkey, Explorer restarts, `flashlight inspect`, the playground, logs |
-| [Configuration](docs/configuration.md) | Every setting in `config.toml`, with examples |
-| [How it works](docs/how-it-works.md) | Architecture, injection, drawing, fading, performance |
-| [Safety and recovery](docs/safety-and-recovery.md) | What protects Explorer, what happens when things fail, antivirus |
-| [Development](docs/development.md) | Workspace layout, checks, CI, testing approach, assets |
-| [Known limitations](docs/limitations.md) | Current limitations, what is out of scope, reporting problems |
+- **Exit the tray app** to detach and restore icons.
+- **If icons ever stay hidden/stuck:** restart Windows Explorer (Task Manager -> Windows Explorer -> Restart), or run:
+  - `taskkill /f /im explorer.exe && start explorer.exe`
+- Unsigned hook DLLs/executables may trigger antivirus/SmartScreen warnings. Build from source if you want to inspect what you run.
+- Use at your own risk; test carefully.
 
-## License
+## Settings
 
-[MIT](LICENSE)
+Settings are currently stored in a TOML config file (Desktop Flashlight-compatible for now). A proper IconXray settings UI is planned.
+
+## Attribution & license
+
+- Based on **Desktop Flashlight** by **LeagueRaINi**: https://github.com/LeagueRaINi/desktop-flashlight
+- Licensed under the MIT License. See [LICENSE](LICENSE).
+- Original copyright notice is preserved in [LICENSE](LICENSE).
+
+If you redistribute this project or substantial portions of it, keep the MIT copyright and license notice.
