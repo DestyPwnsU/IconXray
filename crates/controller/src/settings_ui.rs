@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Gdi::{DEFAULT_GUI_FONT, GetStockObject, HGDIOBJ};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{TBM_SETPOS, TBM_SETRANGE, TRACKBAR_CLASSW, WC_BUTTONW, WC_COMBOBOXW, WC_STATICW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    BS_AUTOCHECKBOX, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CREATESTRUCTW,
+    BS_AUTOCHECKBOX, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT, CB_SETCURSEL, CBS_DROPDOWNLIST, CREATESTRUCTW,
     CreateWindowExW, DefWindowProcW, DestroyWindow, EN_KILLFOCUS, GetDlgItem, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW,
     IsWindowVisible, KillTimer, LoadCursorW, PostMessageW, RegisterClassW, SendMessageW, SetForegroundWindow,
@@ -22,6 +22,7 @@ use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::core::{PCWSTR, w};
 
 use crate::config_file::{self, FileConfig};
+use crate::i18n::{self, Key};
 
 pub const WM_SETTINGS_SAVED: u32 = WM_APP + 40;
 
@@ -62,6 +63,7 @@ const ID_PRESET_TWINKLE: i32 = 133;
 const ID_PRESET_PINPOINT: i32 = 134;
 const ID_PRESET_DESC: i32 = 135;
 const ID_START_IN_TRAY: i32 = 136;
+const ID_LANGUAGE: i32 = 140;
 const ID_OPEN_GITHUB: i32 = 138;
 const ID_LBL_HDR: i32 = 300;
 const ID_LBL_MODE: i32 = 301;
@@ -83,6 +85,9 @@ const ID_LBL_SETTINGS_NOTE: i32 = 316;
 const ID_LBL_ABOUT_BODY: i32 = 317;
 const ID_LBL_ABOUT_LICENSE: i32 = 318;
 const ID_LBL_ABOUT_VERSION: i32 = 319;
+const ID_LBL_LANGUAGE: i32 = 320;
+const ID_LBL_FOOTER_TIP: i32 = 321;
+const ID_LBL_SETTINGS_TIP: i32 = 322;
 
 const ID_LBL_INNER: i32 = 201;
 const ID_LBL_OUTER: i32 = 202;
@@ -100,6 +105,9 @@ struct UiState {
     parent: HWND,
     config_path: std::path::PathBuf,
     tab: Tab,
+    language: i18n::Language,
+    language_code: String,
+    preset: i32,
 }
 
 thread_local! {
@@ -111,6 +119,8 @@ pub fn show(parent: HWND, config_path: std::path::PathBuf, cfg: &FileConfig, aut
         if let Some(hwnd) = UI_HWND.with(|c| *c.borrow()) {
             let hwnd = HWND(hwnd as *mut _);
             if IsWindowVisible(hwnd).as_bool() {
+                set_config_language(hwnd, &cfg.language);
+                refresh_texts(hwnd);
                 let _ = ShowWindow(hwnd, SW_SHOW);
                 let _ = SetForegroundWindow(hwnd);
                 set_tab(hwnd, tab);
@@ -135,7 +145,15 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
 
     let x = if cfg.settings_window_x == 0 { 120 } else { cfg.settings_window_x };
     let y0 = if cfg.settings_window_y == 0 { 120 } else { cfg.settings_window_y };
-    let state = Box::new(UiState { parent, config_path, tab });
+    let lang = i18n::parse(&cfg.language);
+    let state = Box::new(UiState {
+        parent,
+        config_path,
+        tab,
+        language: lang,
+        language_code: cfg.language.clone(),
+        preset: 0,
+    });
     let hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW,
         CLASS_NAME,
@@ -159,102 +177,111 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     let rh = 30i32;
     let panel_y = 44i32;
 
-    // Tabs stay fixed at the top.
-    button(hwnd, font, ID_TAB_HOME, "Home", lx, 12, 90, 28);
-    button(hwnd, font, ID_TAB_SETTINGS, "Settings", lx + 98, 12, 90, 28);
-    button(hwnd, font, ID_TAB_ABOUT, "About", lx + 196, 12, 90, 28);
+    // Tabs stay fixed at the top. The gear makes Settings recognizable without relying on the word alone.
+    button(hwnd, font, ID_TAB_HOME, i18n::tr(lang, Key::TabHome), lx, 12, 100, 28);
+    button(hwnd, font, ID_TAB_SETTINGS, &settings_tab_text(lang), lx + 106, 12, 130, 28);
+    button(hwnd, font, ID_TAB_ABOUT, i18n::tr(lang, Key::TabAbout), lx + 242, 12, 100, 28);
 
     // ---- Home panel --------------------------------------------------------------------------------------
     let mut y = panel_y;
-    label(hwnd, font, "Home - pick a preset, then fine-tune. Changes save automatically.", lx, y, 680, 20, ID_LBL_HDR);
+    label(hwnd, font, i18n::tr(lang, Key::HomeHeader), lx, y, 680, 20, ID_LBL_HDR);
     y += 24;
-    button(hwnd, font, ID_PRESET_XRAY, "X-Ray", lx, y, 90, 28);
-    button(hwnd, font, ID_PRESET_FLASHLIGHT, "Flashlight", lx + 98, y, 100, 28);
-    button(hwnd, font, ID_PRESET_GHOST, "Ghost", lx + 206, y, 80, 28);
-    button(hwnd, font, ID_PRESET_TWINKLE, "Twinkle", lx + 294, y, 90, 28);
-    button(hwnd, font, ID_PRESET_PINPOINT, "Pinpoint Snap", lx + 392, y, 120, 28);
+    button(hwnd, font, ID_PRESET_XRAY, i18n::tr(lang, Key::PresetXray), lx, y, 90, 28);
+    button(hwnd, font, ID_PRESET_FLASHLIGHT, i18n::tr(lang, Key::PresetFlashlight), lx + 98, y, 100, 28);
+    button(hwnd, font, ID_PRESET_GHOST, i18n::tr(lang, Key::PresetGhost), lx + 206, y, 80, 28);
+    button(hwnd, font, ID_PRESET_TWINKLE, i18n::tr(lang, Key::PresetTwinkle), lx + 294, y, 90, 28);
+    button(hwnd, font, ID_PRESET_PINPOINT, i18n::tr(lang, Key::PresetPinpoint), lx + 392, y, 120, 28);
     y += 32;
-    label(hwnd, font, preset_desc(0), lx, y, 680, 34, ID_PRESET_DESC);
+    label(hwnd, font, preset_desc(lang, 0), lx, y, 680, 34, ID_PRESET_DESC);
     y += 38;
 
-    label(hwnd, font, "Reveal style (advanced)", lx, y, 200, 20, ID_LBL_MODE);
+    label(hwnd, font, i18n::tr(lang, Key::RevealStyle), lx, y, 200, 20, ID_LBL_MODE);
     let mode_combo = combo(hwnd, font, ID_MODE, cx, y - 2, 220, 120);
-    add_combo(mode_combo, "X-Ray (soft gradient)");
-    add_combo(mode_combo, "Flashlight (classic)");
+    add_combo(mode_combo, i18n::tr(lang, Key::ModeXray));
+    add_combo(mode_combo, i18n::tr(lang, Key::ModeFlashlight));
     let mode_sel = if cfg.mode.eq_ignore_ascii_case("flashlight") { 1 } else { 0 };
     SendMessageW(mode_combo, CB_SETCURSEL, Some(WPARAM(mode_sel)), Some(LPARAM(0)));
     y += rh;
 
-    label(hwnd, font, "Reveal shape", lx, y, 200, 20, ID_LBL_SHAPE);
+    label(hwnd, font, i18n::tr(lang, Key::RevealShape), lx, y, 200, 20, ID_LBL_SHAPE);
     let shape_combo = combo(hwnd, font, ID_SHAPE, cx, y - 2, 220, 160);
-    add_combo(shape_combo, "Circle");
-    add_combo(shape_combo, "Square");
-    add_combo(shape_combo, "Diamond");
-    add_combo(shape_combo, "Triangle");
-    add_combo(shape_combo, "Star");
+    add_combo(shape_combo, i18n::tr(lang, Key::ShapeCircle));
+    add_combo(shape_combo, i18n::tr(lang, Key::ShapeSquare));
+    add_combo(shape_combo, i18n::tr(lang, Key::ShapeDiamond));
+    add_combo(shape_combo, i18n::tr(lang, Key::ShapeTriangle));
+    add_combo(shape_combo, i18n::tr(lang, Key::ShapeStar));
     let shape_sel = match cfg.shape.to_ascii_lowercase().as_str() { "square" => 1, "diamond" => 2, "triangle" => 3, "star" => 4, _ => 0 };
     SendMessageW(shape_combo, CB_SETCURSEL, Some(WPARAM(shape_sel)), Some(LPARAM(0)));
     y += rh;
 
-    slider_row(hwnd, font, "Inner clear zone", lx, cx, vw, vx, y, ID_INNER, ID_LBL_INNER, 0, 600, cfg.inner_radius as i32, "px", ID_LBL_INNER_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::InnerClear), lx, cx, vw, vx, y, ID_INNER, ID_LBL_INNER, 0, 600, cfg.inner_radius as i32, "px", ID_LBL_INNER_NAME);
     y += rh;
-    slider_row(hwnd, font, "Outer fade zone", lx, cx, vw, vx, y, ID_OUTER, ID_LBL_OUTER, 20, 1000, cfg.outer_radius as i32, "px", ID_LBL_OUTER_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::OuterFade), lx, cx, vw, vx, y, ID_OUTER, ID_LBL_OUTER, 20, 1000, cfg.outer_radius as i32, "px", ID_LBL_OUTER_NAME);
     y += rh;
-    slider_row(hwnd, font, "Flashlight radius", lx, cx, vw, vx, y, ID_RADIUS, ID_LBL_RADIUS, 20, 1000, cfg.radius as i32, "px", ID_LBL_RADIUS_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::FlashlightRadius), lx, cx, vw, vx, y, ID_RADIUS, ID_LBL_RADIUS, 20, 1000, cfg.radius as i32, "px", ID_LBL_RADIUS_NAME);
     y += rh;
-    slider_row(hwnd, font, "Rest visibility (min)", lx, cx, vw, vx, y, ID_IDLE_OPACITY, ID_LBL_IDLE, 0, 100, cfg.idle_opacity as i32, "%", ID_LBL_IDLE_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::RestVisibility), lx, cx, vw, vx, y, ID_IDLE_OPACITY, ID_LBL_IDLE, 0, 100, cfg.idle_opacity as i32, "%", ID_LBL_IDLE_NAME);
     y += rh;
-    slider_row(hwnd, font, "Reveal visibility (max)", lx, cx, vw, vx, y, ID_MAX_OPACITY, ID_LBL_MAX, 1, 100, cfg.max_opacity as i32, "%", ID_LBL_MAX_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::RevealVisibility), lx, cx, vw, vx, y, ID_MAX_OPACITY, ID_LBL_MAX, 1, 100, cfg.max_opacity as i32, "%", ID_LBL_MAX_NAME);
     y += rh;
 
-    checkbox(hwnd, font, ID_FADE, "Smooth fade animation", lx, y, 220, 22, cfg.fade);
-    checkbox(hwnd, font, ID_TWINKLE, "Gentle twinkle when revealed", cx, y, 260, 22, cfg.twinkle);
+    checkbox(hwnd, font, ID_FADE, i18n::tr(lang, Key::SmoothFade), lx, y, 220, 22, cfg.fade);
+    checkbox(hwnd, font, ID_TWINKLE, i18n::tr(lang, Key::GentleTwinkle), cx, y, 260, 22, cfg.twinkle);
     y += rh;
-    slider_row(hwnd, font, "Fade in", lx, cx, vw, vx, y, ID_FADE_IN, ID_LBL_FADE_IN, 0, 2000, cfg.fade_in_ms as i32, "ms", ID_LBL_FADE_IN_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::FadeIn), lx, cx, vw, vx, y, ID_FADE_IN, ID_LBL_FADE_IN, 0, 2000, cfg.fade_in_ms as i32, "ms", ID_LBL_FADE_IN_NAME);
     y += rh;
-    slider_row(hwnd, font, "Fade out", lx, cx, vw, vx, y, ID_FADE_OUT, ID_LBL_FADE_OUT, 0, 4000, cfg.fade_out_ms as i32, "ms", ID_LBL_FADE_OUT_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::FadeOut), lx, cx, vw, vx, y, ID_FADE_OUT, ID_LBL_FADE_OUT, 0, 4000, cfg.fade_out_ms as i32, "ms", ID_LBL_FADE_OUT_NAME);
     y += rh;
-    slider_row(hwnd, font, "Smoothness (FPS)", lx, cx, vw, vx, y, ID_FADE_FPS, ID_LBL_FPS, 10, 100, cfg.fade_fps as i32, "fps", ID_LBL_FPS_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::Smoothness), lx, cx, vw, vx, y, ID_FADE_FPS, ID_LBL_FPS, 10, 100, cfg.fade_fps as i32, "fps", ID_LBL_FPS_NAME);
     y += rh;
-    slider_row(hwnd, font, "Hide after idle", lx, cx, vw, vx, y, ID_HIDE_IDLE, ID_LBL_HIDE, 0, 10000, cfg.hide_after_idle_ms as i32, "ms", ID_LBL_HIDE_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::HideAfterIdle), lx, cx, vw, vx, y, ID_HIDE_IDLE, ID_LBL_HIDE, 0, 10000, cfg.hide_after_idle_ms as i32, "ms", ID_LBL_HIDE_NAME);
     y += rh;
-    slider_row(hwnd, font, "Twinkle amount", lx, cx, vw, vx, y, ID_TWINKLE_STRENGTH, ID_LBL_TWINKLE_STRENGTH, 0, 100, cfg.twinkle_strength as i32, "%", ID_LBL_TWINKLE_STRENGTH_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::TwinkleAmount), lx, cx, vw, vx, y, ID_TWINKLE_STRENGTH, ID_LBL_TWINKLE_STRENGTH, 0, 100, cfg.twinkle_strength as i32, "%", ID_LBL_TWINKLE_STRENGTH_NAME);
     y += rh;
-    slider_row(hwnd, font, "Twinkle speed", lx, cx, vw, vx, y, ID_TWINKLE_SPEED, ID_LBL_TWINKLE_SPEED, 200, 5000, cfg.twinkle_speed_ms as i32, "ms", ID_LBL_TWINKLE_SPEED_NAME);
+    slider_row(hwnd, font, i18n::tr(lang, Key::TwinkleSpeed), lx, cx, vw, vx, y, ID_TWINKLE_SPEED, ID_LBL_TWINKLE_SPEED, 200, 5000, cfg.twinkle_speed_ms as i32, "ms", ID_LBL_TWINKLE_SPEED_NAME);
 
     // ---- Settings panel (same area; only one panel is visible at a time) ----------------------------------
     let mut sy = panel_y;
-    label(hwnd, font, "Settings - app behavior and shortcuts", lx, sy, 680, 20, ID_LBL_SETTINGS_HDR);
+    label(hwnd, font, i18n::tr(lang, Key::SettingsHeader), lx, sy, 680, 20, ID_LBL_SETTINGS_HDR);
     sy += 28;
-    label(hwnd, font, "Hotkey", lx, sy + 4, 120, 20, ID_LBL_HOTKEY);
+    label(hwnd, font, i18n::tr(lang, Key::Hotkey), lx, sy + 4, 120, 20, ID_LBL_HOTKEY);
     let hot = edit_text(hwnd, font, ID_HOTKEY, cx, sy, 220, 24, &cfg.hotkey);
     let _ = hot;
     sy += rh;
-    checkbox(hwnd, font, ID_AUTOSTART, "Start with Windows", lx, sy, 260, 22, autostart);
+    label(hwnd, font, i18n::tr(lang, Key::Language), lx, sy + 4, 120, 20, ID_LBL_LANGUAGE);
+    let lang_combo = combo(hwnd, font, ID_LANGUAGE, cx, sy, 220, 220);
+    for index in 0..i18n::Language::CODES.len() {
+        add_combo(lang_combo, &i18n::combo_label(lang, index));
+    }
+    SendMessageW(lang_combo, CB_SETCURSEL, Some(WPARAM(i18n::index_for_code(&cfg.language))), Some(LPARAM(0)));
+    sy += rh;
+    checkbox(hwnd, font, ID_AUTOSTART, i18n::tr(lang, Key::StartWithWindows), lx, sy, 260, 22, autostart);
     sy += 30;
-    checkbox(hwnd, font, ID_START_IN_TRAY, "Start in tray on startup", lx, sy, 260, 22, !cfg.show_home_on_startup);
+    checkbox(hwnd, font, ID_START_IN_TRAY, i18n::tr(lang, Key::StartInTray), lx, sy, 280, 22, !cfg.show_home_on_startup);
     sy += 30;
-    checkbox(hwnd, font, ID_ALWAYS_SELECTED, "Keep selected icons visible", lx, sy, 280, 22, cfg.always_show_selected);
+    checkbox(hwnd, font, ID_ALWAYS_SELECTED, i18n::tr(lang, Key::KeepSelected), lx, sy, 300, 22, cfg.always_show_selected);
     sy += 38;
-    label(hwnd, font, "Changes save automatically. Start in tray applies to Start with Windows; launching IconXray yourself always opens Home.", lx, sy, 660, 40, ID_LBL_SETTINGS_NOTE);
+    label(hwnd, font, i18n::tr(lang, Key::SettingsNote), lx, sy, 680, 44, ID_LBL_SETTINGS_NOTE);
+    sy += 48;
+    label(hwnd, font, i18n::tr(lang, Key::FooterTip), lx, sy, 680, 30, ID_LBL_SETTINGS_TIP);
 
     // ---- About panel -------------------------------------------------------------------------------------
     let mut ay = panel_y;
-    label(hwnd, font, "IconXray reveals the real desktop icons near your cursor. Free and open source (MIT).", lx, ay, 660, 40, ID_LBL_ABOUT_BODY);
+    label(hwnd, font, i18n::tr(lang, Key::AboutBody), lx, ay, 680, 40, ID_LBL_ABOUT_BODY);
     ay += 54;
-    label(hwnd, font, "Based on Desktop Flashlight by LeagueRaINi (MIT). IconXray is a free MIT spinoff by DestyPwnsU.", lx, ay, 660, 40, ID_LBL_ABOUT_LICENSE);
+    label(hwnd, font, i18n::tr(lang, Key::AboutLicense), lx, ay, 680, 40, ID_LBL_ABOUT_LICENSE);
     ay += 54;
-    label(hwnd, font, "Status: early beta - no formal version yet.", lx, ay, 660, 20, ID_LBL_ABOUT_VERSION);
+    label(hwnd, font, i18n::tr(lang, Key::AboutStatus), lx, ay, 680, 20, ID_LBL_ABOUT_VERSION);
     ay += 34;
-    button(hwnd, font, ID_OPEN_GITHUB, "Visit GitHub", lx, ay, 130, 28);
+    button(hwnd, font, ID_OPEN_GITHUB, i18n::tr(lang, Key::VisitGithub), lx, ay, 150, 28);
 
     // ---- Shared footer (visible on every tab) ------------------------------------------------------------
     let fy = 600i32;
-    button(hwnd, font, ID_CANCEL, "Close", lx, fy, 90, 30);
-    button(hwnd, font, ID_OPEN_CONFIG, "Open config file", lx + 100, fy, 140, 30);
-    button(hwnd, font, ID_OPEN_LOGS, "Open logs", lx + 250, fy, 110, 30);
-    button(hwnd, font, ID_ABOUT, "About", lx + 370, fy, 90, 30);
-    label(hwnd, font, "Tip: changes save automatically. Ghost keeps icons faintly visible. Pinpoint Snap is a tight instant reveal. Pick any shape you like.", lx, fy + 40, 660, 30, 0);
+    button(hwnd, font, ID_CANCEL, i18n::tr(lang, Key::Close), lx, fy, 90, 30);
+    button(hwnd, font, ID_OPEN_CONFIG, i18n::tr(lang, Key::OpenConfig), lx + 100, fy, 160, 30);
+    button(hwnd, font, ID_OPEN_LOGS, i18n::tr(lang, Key::OpenLogs), lx + 270, fy, 120, 30);
+    button(hwnd, font, ID_ABOUT, i18n::tr(lang, Key::AboutButton), lx + 400, fy, 100, 30);
+    label(hwnd, font, i18n::tr(lang, Key::FooterTip), lx, fy + 40, 680, 44, ID_LBL_FOOTER_TIP);
 
     set_tab(hwnd, tab);
     let _ = ShowWindow(hwnd, SW_SHOW);
@@ -317,16 +344,159 @@ unsafe fn show_ctrl(parent: HWND, id: i32, show: bool) {
         let _ = ShowWindow(h, if show { SW_SHOW } else { SW_HIDE });
     }
 }
-fn preset_desc(id: i32) -> &'static str {
+fn settings_tab_text(lang: i18n::Language) -> String {
+    // U+2699 renders with the default Windows UI font; the label remains for clarity and accessibility.
+    format!("\u{2699} {}", i18n::tr(lang, Key::TabSettings))
+}
+
+fn preset_desc(lang: i18n::Language, id: i32) -> &'static str {
     match id {
-        ID_PRESET_XRAY => "X-Ray: soft gradient reveal around your cursor. Balanced default for everyday use.",
-        ID_PRESET_FLASHLIGHT => "Flashlight: classic circular reveal with the original Desktop Flashlight feel.",
-        ID_PRESET_GHOST => "Ghost: icons stay faintly visible at rest (15%-50%) for a subtle desktop look.",
-        ID_PRESET_TWINKLE => "Twinkle: gentle per-icon sparkle while revealed. No mouse movement needed.",
-        ID_PRESET_PINPOINT => "Pinpoint Snap: tight circle, instant reveal near the cursor to avoid accidental reveals.",
-        _ => "Pick a preset, then fine-tune any setting. Presets are starting points (you can change shape/settings after).",
+        ID_PRESET_XRAY => i18n::tr(lang, Key::DescXray),
+        ID_PRESET_FLASHLIGHT => i18n::tr(lang, Key::DescFlashlight),
+        ID_PRESET_GHOST => i18n::tr(lang, Key::DescGhost),
+        ID_PRESET_TWINKLE => i18n::tr(lang, Key::DescTwinkle),
+        ID_PRESET_PINPOINT => i18n::tr(lang, Key::DescPinpoint),
+        _ => i18n::tr(lang, Key::DescDefault),
     }
 }
+
+unsafe fn state_ptr(hwnd: HWND) -> *mut UiState {
+    GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState
+}
+
+unsafe fn current_language(hwnd: HWND) -> i18n::Language {
+    let ptr = state_ptr(hwnd);
+    if ptr.is_null() { i18n::detect() } else { (*ptr).language }
+}
+
+unsafe fn current_language_code(hwnd: HWND) -> String {
+    let ptr = state_ptr(hwnd);
+    if ptr.is_null() { "auto".to_owned() } else { (*ptr).language_code.clone() }
+}
+
+unsafe fn current_tab(hwnd: HWND) -> Tab {
+    let ptr = state_ptr(hwnd);
+    if ptr.is_null() { Tab::Home } else { (*ptr).tab }
+}
+
+unsafe fn current_preset(hwnd: HWND) -> i32 {
+    let ptr = state_ptr(hwnd);
+    if ptr.is_null() { 0 } else { (*ptr).preset }
+}
+
+unsafe fn set_config_language(hwnd: HWND, code: &str) {
+    let ptr = state_ptr(hwnd);
+    if !ptr.is_null() {
+        (*ptr).language_code = code.to_owned();
+        (*ptr).language = i18n::parse(code);
+    }
+}
+
+/// Applies a language changed outside the UI (config edit or hot reload).
+pub fn apply_config_language(cfg: &FileConfig) {
+    unsafe {
+        if let Some(raw) = UI_HWND.with(|c| *c.borrow()) {
+            let hwnd = HWND(raw as *mut _);
+            set_config_language(hwnd, &cfg.language);
+            refresh_texts(hwnd);
+        }
+    }
+}
+
+unsafe fn set_combo_items(hwnd: HWND, id: i32, items: &[&str], selected: usize) {
+    let Ok(combo) = GetDlgItem(Some(hwnd), id) else { return };
+    let _ = SendMessageW(combo, CB_RESETCONTENT, Some(WPARAM(0)), Some(LPARAM(0)));
+    for item in items {
+        add_combo(combo, item);
+    }
+    let index = selected.min(items.len().saturating_sub(1));
+    set_combo(hwnd, id, index as i32);
+}
+
+unsafe fn refresh_texts(hwnd: HWND) {
+    let lang = current_language(hwnd);
+    let pairs = [
+        (ID_LBL_HDR, Key::HomeHeader),
+        (ID_PRESET_XRAY, Key::PresetXray),
+        (ID_PRESET_FLASHLIGHT, Key::PresetFlashlight),
+        (ID_PRESET_GHOST, Key::PresetGhost),
+        (ID_PRESET_TWINKLE, Key::PresetTwinkle),
+        (ID_PRESET_PINPOINT, Key::PresetPinpoint),
+        (ID_LBL_MODE, Key::RevealStyle),
+        (ID_LBL_SHAPE, Key::RevealShape),
+        (ID_LBL_INNER_NAME, Key::InnerClear),
+        (ID_LBL_OUTER_NAME, Key::OuterFade),
+        (ID_LBL_RADIUS_NAME, Key::FlashlightRadius),
+        (ID_LBL_IDLE_NAME, Key::RestVisibility),
+        (ID_LBL_MAX_NAME, Key::RevealVisibility),
+        (ID_FADE, Key::SmoothFade),
+        (ID_TWINKLE, Key::GentleTwinkle),
+        (ID_LBL_FADE_IN_NAME, Key::FadeIn),
+        (ID_LBL_FADE_OUT_NAME, Key::FadeOut),
+        (ID_LBL_FPS_NAME, Key::Smoothness),
+        (ID_LBL_HIDE_NAME, Key::HideAfterIdle),
+        (ID_LBL_TWINKLE_STRENGTH_NAME, Key::TwinkleAmount),
+        (ID_LBL_TWINKLE_SPEED_NAME, Key::TwinkleSpeed),
+        (ID_LBL_SETTINGS_HDR, Key::SettingsHeader),
+        (ID_LBL_HOTKEY, Key::Hotkey),
+        (ID_LBL_LANGUAGE, Key::Language),
+        (ID_AUTOSTART, Key::StartWithWindows),
+        (ID_START_IN_TRAY, Key::StartInTray),
+        (ID_ALWAYS_SELECTED, Key::KeepSelected),
+        (ID_LBL_SETTINGS_NOTE, Key::SettingsNote),
+        (ID_LBL_SETTINGS_TIP, Key::FooterTip),
+        (ID_LBL_ABOUT_BODY, Key::AboutBody),
+        (ID_LBL_ABOUT_LICENSE, Key::AboutLicense),
+        (ID_LBL_ABOUT_VERSION, Key::AboutStatus),
+        (ID_OPEN_GITHUB, Key::VisitGithub),
+        (ID_CANCEL, Key::Close),
+        (ID_OPEN_CONFIG, Key::OpenConfig),
+        (ID_OPEN_LOGS, Key::OpenLogs),
+        (ID_ABOUT, Key::AboutButton),
+        (ID_LBL_FOOTER_TIP, Key::FooterTip),
+    ];
+    for (id, key) in pairs {
+        if let Ok(ctrl) = GetDlgItem(Some(hwnd), id) {
+            set_text(ctrl, i18n::tr(lang, key));
+        }
+    }
+    if let Ok(tab) = GetDlgItem(Some(hwnd), ID_TAB_HOME) { set_text(tab, i18n::tr(lang, Key::TabHome)); }
+    if let Ok(tab) = GetDlgItem(Some(hwnd), ID_TAB_SETTINGS) { set_text(tab, &settings_tab_text(lang)); }
+    if let Ok(tab) = GetDlgItem(Some(hwnd), ID_TAB_ABOUT) { set_text(tab, i18n::tr(lang, Key::TabAbout)); }
+    if let Ok(desc) = GetDlgItem(Some(hwnd), ID_PRESET_DESC) { set_text(desc, preset_desc(lang, current_preset(hwnd))); }
+
+    let mode_sel = get_combo(hwnd, ID_MODE).max(0) as usize;
+    set_combo_items(hwnd, ID_MODE, &[i18n::tr(lang, Key::ModeXray), i18n::tr(lang, Key::ModeFlashlight)], mode_sel);
+    let shape_sel = get_combo(hwnd, ID_SHAPE).max(0) as usize;
+    set_combo_items(
+        hwnd,
+        ID_SHAPE,
+        &[
+            i18n::tr(lang, Key::ShapeCircle),
+            i18n::tr(lang, Key::ShapeSquare),
+            i18n::tr(lang, Key::ShapeDiamond),
+            i18n::tr(lang, Key::ShapeTriangle),
+            i18n::tr(lang, Key::ShapeStar),
+        ],
+        shape_sel,
+    );
+
+    let labels: Vec<String> = (0..i18n::Language::CODES.len()).map(|i| i18n::combo_label(lang, i)).collect();
+    let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let lang_sel = i18n::index_for_code(&current_language_code(hwnd));
+    set_combo_items(hwnd, ID_LANGUAGE, &label_refs, lang_sel);
+
+    set_tab(hwnd, current_tab(hwnd));
+}
+
+unsafe fn select_language(hwnd: HWND) {
+    let index = get_combo(hwnd, ID_LANGUAGE).max(0) as usize;
+    let code = i18n::code_for_index(index).to_owned();
+    set_config_language(hwnd, &code);
+    save_from_hwnd(hwnd);
+    refresh_texts(hwnd);
+}
+
 unsafe fn set_tab(hwnd: HWND, tab: Tab) {
     let home = tab == Tab::Home;
     let settings = tab == Tab::Settings;
@@ -341,13 +511,21 @@ unsafe fn set_tab(hwnd: HWND, tab: Tab) {
         ID_LBL_INNER_NAME, ID_LBL_OUTER_NAME, ID_LBL_RADIUS_NAME, ID_LBL_IDLE_NAME, ID_LBL_MAX_NAME, ID_LBL_FADE_IN_NAME,
         ID_LBL_FADE_OUT_NAME, ID_LBL_FPS_NAME, ID_LBL_HIDE_NAME, ID_LBL_TWINKLE_STRENGTH_NAME, ID_LBL_TWINKLE_SPEED_NAME,
     ] { show_ctrl(hwnd, id, home); }
-    for id in [ID_LBL_SETTINGS_HDR, ID_LBL_HOTKEY, ID_HOTKEY, ID_AUTOSTART, ID_START_IN_TRAY, ID_ALWAYS_SELECTED, ID_LBL_SETTINGS_NOTE] {
+    for id in [
+        ID_LBL_SETTINGS_HDR, ID_LBL_HOTKEY, ID_HOTKEY, ID_LBL_LANGUAGE, ID_LANGUAGE,
+        ID_AUTOSTART, ID_START_IN_TRAY, ID_ALWAYS_SELECTED, ID_LBL_SETTINGS_NOTE, ID_LBL_SETTINGS_TIP,
+    ] {
         show_ctrl(hwnd, id, settings);
     }
     for id in [ID_LBL_ABOUT_BODY, ID_LBL_ABOUT_LICENSE, ID_OPEN_GITHUB, ID_LBL_ABOUT_VERSION] { show_ctrl(hwnd, id, about); }
-    let title = match tab { Tab::Home => "IconXray - Home", Tab::Settings => "IconXray - Settings", Tab::About => "IconXray - About" };
+    let lang = current_language(hwnd);
+    let title = match tab {
+        Tab::Home => i18n::tr(lang, Key::TitleHome),
+        Tab::Settings => i18n::tr(lang, Key::TitleSettings),
+        Tab::About => i18n::tr(lang, Key::TitleAbout),
+    };
     set_text(hwnd, title);
-    let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
+    let ptr = state_ptr(hwnd);
     if !ptr.is_null() { (*ptr).tab = tab; }
 }
 
@@ -411,7 +589,10 @@ unsafe fn update_value_labels(hwnd: HWND) {
 }
 
 unsafe fn apply_preset(hwnd: HWND, preset: i32) {
-    if let Ok(lbl) = GetDlgItem(Some(hwnd), ID_PRESET_DESC) { set_text(lbl, preset_desc(preset)); }
+    let ptr = state_ptr(hwnd);
+    if !ptr.is_null() { (*ptr).preset = preset; }
+    let lang = current_language(hwnd);
+    if let Ok(lbl) = GetDlgItem(Some(hwnd), ID_PRESET_DESC) { set_text(lbl, preset_desc(lang, preset)); }
     match preset {
         ID_PRESET_XRAY => {
             set_combo(hwnd, ID_MODE, 0);
@@ -478,9 +659,8 @@ unsafe fn apply_preset(hwnd: HWND, preset: i32) {
             set_slider(hwnd, ID_TWINKLE_SPEED, 700);
         }
         ID_PRESET_PINPOINT => {
-            // Tight precision snap: small circle, instant reveal, no accidental nearby reveals.
+            // Tight precision snap: instant reveal near the cursor. The shape is left as chosen.
             set_combo(hwnd, ID_MODE, 1);
-            set_combo(hwnd, ID_SHAPE, 0);
             set_slider(hwnd, ID_RADIUS, 72);
             set_slider(hwnd, ID_INNER, 20);
             set_slider(hwnd, ID_OUTER, 90);
@@ -520,6 +700,7 @@ unsafe fn save(parent: HWND, state: &UiState) {
     cfg.twinkle_strength = get_slider(parent, ID_TWINKLE_STRENGTH);
     cfg.twinkle_speed_ms = get_slider(parent, ID_TWINKLE_SPEED);
     cfg.show_home_on_startup = !get_check(parent, ID_START_IN_TRAY);
+    cfg.language = i18n::code_for_index(get_combo(parent, ID_LANGUAGE).max(0) as usize).to_owned();
 
     // remember window position
     let mut rc = RECT::default();
@@ -562,7 +743,7 @@ unsafe fn save(parent: HWND, state: &UiState) {
             update_value_labels(parent);
         }
         Err(e) => {
-            let msg = to_wide(&format!("Could not save settings:\n{e}"));
+            let msg = to_wide(&format!("{}:\n{e}", i18n::tr(state.language, Key::CouldNotSave)));
             let title = to_wide("IconXray");
             let _ = windows::Win32::UI::WindowsAndMessaging::MessageBoxW(Some(parent), PCWSTR(msg.as_ptr()), PCWSTR(title.as_ptr()), windows::Win32::UI::WindowsAndMessaging::MB_OK | windows::Win32::UI::WindowsAndMessaging::MB_ICONERROR);
         }
@@ -649,6 +830,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     ID_MODE | ID_SHAPE => {
                         // CBN_SELCHANGE
                         if code as u32 == windows::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE { save_from_hwnd(hwnd); }
+                    }
+                    ID_LANGUAGE => {
+                        if code as u32 == windows::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE { select_language(hwnd); }
                     }
                     ID_FADE | ID_TWINKLE | ID_ALWAYS_SELECTED | ID_AUTOSTART | ID_START_IN_TRAY => {
                         save_from_hwnd(hwnd);

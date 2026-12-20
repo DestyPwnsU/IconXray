@@ -2,63 +2,74 @@
 
 [← Back to README](../README.md)
 
-Settings live in `%APPDATA%\DesktopFlashlight\config.toml`. Desktop Flashlight creates the file with commented
-defaults on first start; `flashlight --config PATH` reads another file. Open it from the tray menu (**Open
-settings**); **changes apply as soon as you save**.
+Settings live in `%APPDATA%\IconXray\config.toml`. IconXray writes the file with commented defaults on first start;
+`IconXray.exe --config PATH` reads another file. A legacy Desktop Flashlight config is migrated when found, and the
+original is kept. The settings window saves changes as soon as you make them, so editing the file is optional.
 
 ## Settings
 
-| Key | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| `enabled` | `true` | | Whether the flashlight is on at start. The tray menu and the hotkey toggle it at runtime; changing this value in the file applies it immediately |
-| `radius` | `160` | 0–10000 | Icons whose bounds come within this many pixels of the cursor are drawn |
-| `idle_opacity` | `0` | 0–100 | Opacity of icons away from the cursor, in percent |
-| `fade` | `true` | | Fade between states; `false` switches hard on/off and ignores `idle_opacity` |
-| `fade_in_ms` | `120` | 0–60000 | Duration of a full fade-in; `0` is instant |
-| `fade_out_ms` | `400` | 0–60000 | Duration of a full fade-out; `0` is instant |
-| `fade_fps` | `60` | 10–100 | Frames per second while icons fade |
-| `hide_after_idle_ms` | `1500` | 0–60000 | Fade lit icons out after the mouse rests this long; `0` keeps them lit |
-| `always_show_selected` | `true` | | Selected icons are always drawn while the desktop is the active window |
-| `hotkey` | `"Ctrl+Alt+F"` | | Global hotkey that toggles the flashlight; `""` disables it |
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Master switch. The tray menu and hotkey toggle it at runtime |
+| `mode` | `"flashlight"` | `"flashlight"` (single radius) or `"xray"` (soft gradient) |
+| `shape` | `"circle"` | `circle`, `square`, `diamond`, `triangle` or `star` |
+| `radius` | `160` | Flashlight radius in logical pixels, measured from cursor to nearest icon edge |
+| `inner_radius` | `20` | X-Ray zone fully revealed around the cursor |
+| `outer_radius` | `240` | X-Ray zone that fades out to rest visibility |
+| `idle_opacity` | `0` | Rest visibility away from the cursor, in percent |
+| `max_opacity` | `100` | Reveal visibility cap, in percent |
+| `fade` | `true` | Animate transitions; `false` snaps instantly |
+| `fade_in_ms` | `120` | Fade-in duration |
+| `fade_out_ms` | `400` | Fade-out duration |
+| `fade_fps` | `60` | Animation frame rate (10–100) |
+| `hide_after_idle_ms` | `1500` | Hide revealed icons after the mouse rests; `0` keeps them revealed |
+| `always_show_selected` | `true` | Keep selected icons visible while the desktop is active |
+| `hotkey` | `"Ctrl+Alt+F"` | Global toggle hotkey; `""` disables it |
+| `twinkle` | `false` | Gentle per-icon sparkle while revealed |
+| `twinkle_strength` | `25` | Twinkle amount, in percent |
+| `twinkle_speed_ms` | `1400` | Twinkle cycle duration (higher = slower) |
+| `show_home_on_startup` | `false` | Open Home on autostart. Manual launches always open Home |
+| `language` | `"auto"` | `auto` follows Windows; or a code such as `en`, `de`, `ja`, `pt-br` |
+| `settings_window_x` / `settings_window_y` | `120` / `120` | Remembered settings-window position |
 
-Missing keys use their defaults. Values outside the range are clamped. **Unknown keys are an error**, so a typo like
-`raduis` is reported instead of being silently ignored. If a saved file has an error, a notification says so and
-the previous settings stay in effect.
+Missing keys use defaults. Values outside supported ranges are clamped. Unknown keys are an error, so a typo like
+`raduis` is reported instead of being silently ignored. If a saved file has an error, a notification says so and the
+previous settings stay in effect.
 
-`hotkey` is modifiers joined by `+` and one key: modifiers `Ctrl`, `Alt`, `Shift`, `Super` (the Windows key); keys
-such as `A`–`Z`, `0`–`9`, `F1`–`F24`, `Space`, `Home`, `End`. Examples: `"Ctrl+Alt+F"`, `"Ctrl+Shift+F12"`. If
-another program already uses the combination, a notification says so.
+## Hotkey format
 
-Notes:
+`hotkey` is modifiers joined by `+` and one key: `Ctrl`, `Alt`, `Shift`, `Super` (Windows key), plus keys such as
+`A`–`Z`, `0`–`9`, `F1`–`F24`, `Space`, `Home`, `End`. Examples: `"Ctrl+Alt+F"`, `"Ctrl+Shift+F12"`. If another
+program already uses the combination, a notification says so.
 
-- `radius` is measured from the cursor to the nearest edge of an icon (icon plus label), so large icons light up as
-  soon as the cursor reaches their edge. It is in **logical pixels**: on a monitor at 150 % scaling, `160` covers
-  240 physical pixels. With several monitors, the scaling of the monitor under the cursor applies, so the
-  flashlight looks the same size on each.
-- Icons being renamed and every icon during a drag are always drawn, regardless of settings.
-- `fade_fps` only matters while a fade runs. `30` halves how often fading icons are redrawn, at the cost of
-  slightly less smooth fades; in practice the difference in CPU use is small. Nothing runs at all while the mouse
-  is still.
+## Language codes
+
+`"auto"` detects the Windows UI language and falls back to English. The shipped codes are:
+
+`en`, `ar`, `zh-cn`, `zh-tw`, `fr`, `de`, `hi`, `id`, `it`, `ja`, `ko`, `pl`, `pt-br`, `es`, `th`, `tr`, `vi`.
+
+Changing `language` in the file applies to the open UI on the next reload; changing it in Settings applies immediately.
 
 ## Examples
 
-Dim instead of hide, keep lit icons visible while the mouse rests:
+Ghost look (faint at rest, never fully solid):
 
 ```toml
-idle_opacity = 25
-hide_after_idle_ms = 0
+idle_opacity = 15
+max_opacity = 50
 ```
 
-Hard on/off, no animation (lowest CPU while moving):
+Instant reveal with no animation:
 
 ```toml
 fade = false
+fade_in_ms = 0
+fade_out_ms = 0
 ```
 
-Larger flashlight, slower fade-out, lighter on Explorer:
+Start silently at logon in Japanese:
 
 ```toml
-radius = 260
-fade_out_ms = 800
-fade_fps = 30
+show_home_on_startup = false
+language = "ja"
 ```

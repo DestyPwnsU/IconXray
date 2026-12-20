@@ -2,7 +2,7 @@
 
 # IconXray
 
-IconXray is a Windows desktop utility that keeps real desktop icons hidden until your cursor approaches, then reveals them smoothly. It?s for people who want a clean desktop (especially on OLED) without losing normal desktop icon behavior.
+IconXray is a Windows desktop utility that keeps real desktop icons hidden until your cursor approaches, then reveals them smoothly. It's for people who want a clean desktop (especially on OLED) without losing normal desktop icon behavior.
 
 > **Independent spinoff (MIT):** IconXray is based on [Desktop Flashlight](https://github.com/LeagueRaINi/desktop-flashlight) by [LeagueRaINi](https://github.com/LeagueRaINi).  
 > Original project and core concept: Desktop Flashlight (MIT). IconXray is an independent rebrand/spinoff with its own changes and direction.  
@@ -21,7 +21,7 @@ Launching `IconXray.exe` opens **Home** immediately. Start with Windows uses `--
 
 Current controls/presets include:
 - Home tab: presets (**X-Ray**, **Flashlight**, **Ghost**, **Twinkle**, **Pinpoint Snap**) with descriptions, reveal shape/style, opacity/fade/twinkle controls
-- Settings tab: hotkey, Start with Windows, start in tray on startup, selected-icon visibility, config/log shortcuts
+- Settings tab: hotkey, language selector, Start with Windows, start in tray on startup, selected-icon visibility, config/log shortcuts; the Settings tab uses a gear icon
 - About tab: license/legal attribution and GitHub link
 - Reveal shapes: circle, square, diamond, triangle, star
 - Opacity controls: rest visibility (min) and reveal visibility (max)
@@ -33,6 +33,14 @@ Current controls/presets include:
 Settings save and apply automatically as you change them; there is no Save & Apply button.
 
 Settings window position is remembered.
+
+### Languages
+
+The UI ships with the Roblox platform language set: English, Arabic, Chinese (Simplified/Traditional), French,
+German, Hindi, Indonesian, Italian, Japanese, Korean, Polish, Brazilian Portuguese, Spanish, Thai, Turkish and
+Vietnamese. On first run, `language = "auto"` follows the Windows UI language and falls back to English. Choose
+**System default** or any specific language in Settings; the choice is saved and applied immediately. Any string
+missing from a translation falls back to English. Translations are community-style and corrections are welcome.
 
 ## Status
 
@@ -55,7 +63,7 @@ Legacy Desktop Flashlight config is migrated when found (the original file is ke
 ## Known limits
 
 - Reveal currently triggers when the cursor is over the desktop background (not when hovering over foreground app windows). This is a current design/implementation limitation being evaluated.
-- This tool hooks Explorer?s desktop icon ListView (inside Explorer). That is inherently invasive.
+- This tool hooks Explorer's desktop icon ListView (inside Explorer). That is inherently invasive.
 
 ## Safety / recovery
 

@@ -10,6 +10,7 @@ mod autostart;
 mod config_file;
 mod console;
 mod guard;
+mod i18n;
 mod injector;
 mod inspect;
 mod settings_ui;
@@ -70,6 +71,7 @@ fn init_logging(verbose: bool, console: bool, to_file: bool) {
 
 fn main() -> ExitCode {
     let console = console::attach_parent();
+    let startup_lang = i18n::detect();
     let cli = Cli::parse();
     let tray_mode = cli.command.is_none();
 
@@ -81,15 +83,13 @@ fn main() -> ExitCode {
                 // A second manual launch should bring the running instance's Home window forward.
                 // Autostart duplicates simply exit quietly.
                 if !cli.tray && !app::focus_existing() {
-                    app::message_box(
-                        "IconXray is already running, but its window could not be reached.",
-                        false,
-                    );
+                    app::message_box(i18n::tr(startup_lang, i18n::Key::AlreadyRunningUnreachable), false);
                 }
                 return ExitCode::SUCCESS;
             }
             Err(e) => {
-                app::message_box(&format!("IconXray could not start.\n\n{e:#}"), true);
+                let text = format!("{}\n\n{e:#}", i18n::tr(startup_lang, i18n::Key::StartupError));
+                app::message_box(&text, true);
                 return ExitCode::FAILURE;
             }
         }
@@ -107,7 +107,8 @@ fn main() -> ExitCode {
         Err(e) => {
             log::error!("{e:#}");
             if tray_mode {
-                app::message_box(&format!("IconXray could not start.\n\n{e:#}"), true);
+                let text = format!("{}\n\n{e:#}", i18n::tr(startup_lang, i18n::Key::StartupError));
+                app::message_box(&text, true);
             }
             ExitCode::FAILURE
         }

@@ -31,6 +31,8 @@ pub struct FileConfig {
     pub twinkle_speed_ms: u32,
     // App/settings behavior
     pub show_home_on_startup: bool,
+    /// UI language code, or "auto" to follow the Windows UI language.
+    pub language: String,
     // UI memory (local convenience)
     pub settings_window_x: i32,
     pub settings_window_y: i32,
@@ -59,6 +61,7 @@ impl Default for FileConfig {
             twinkle_strength: c.twinkle_strength_pct,
             twinkle_speed_ms: c.twinkle_speed_ms,
             show_home_on_startup: false,
+            language: "auto".to_owned(),
             settings_window_x: 120,
             settings_window_y: 120,
         }
@@ -214,6 +217,7 @@ hotkey = "Ctrl+Alt+X"
         assert_eq!(c.radius, 90);
         assert_eq!(c.core().radius_px, 90);
         assert!(c.enabled);
+        assert_eq!(c.language, "auto");
     }
 
     #[test]

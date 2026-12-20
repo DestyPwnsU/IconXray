@@ -22,8 +22,9 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Shell::{NIN_BALLOONUSERCLICK, NIN_SELECT, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
-    MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SW_SHOWNORMAL, SetTimer,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetMessageW, HWND_BROADCAST, KillTimer, MB_ICONERROR,
+    MB_ICONINFORMATION, MB_OK, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    SW_SHOWNORMAL, SetTimer,
     TranslateMessage, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_TIMER, WNDCLASSW,
     WS_EX_TOOLWINDOW,
 };
@@ -32,6 +33,7 @@ use windows::core::{Owned, PCWSTR, w};
 use crate::autostart;
 use crate::config_file::{self, FileConfig};
 use crate::guard::CrashLoopGuard;
+use crate::i18n::{self, Key};
 use crate::injector::{self, AttachTimeout, Injection};
 use crate::tray::{self, MenuItem, Tray};
 
@@ -79,7 +81,7 @@ enum Attach {
 /// What the window procedure does after the app handled a message.
 enum Outcome {
     Handled,
-    Menu { enabled: bool },
+    Menu { enabled: bool, lang: i18n::Language },
     Default,
 }
 
@@ -201,7 +203,7 @@ impl App {
             WM_TRAY => match (lp.0 & 0xFFFF) as u32 {
                 NIN_SELECT | NIN_KEYSELECT => self.open_settings(crate::settings_ui::Tab::Home),
                 WM_CONTEXTMENU => {
-                    return Outcome::Menu { enabled: self.enabled };
+                    return Outcome::Menu { enabled: self.enabled, lang: self.lang() };
                 }
                 NIN_BALLOONUSERCLICK => open_logs(),
                 _ => {}
@@ -281,10 +283,8 @@ impl App {
                 error!("Attach failed: {e:#}");
                 self.attach_blocked = true;
                 self.attach_timeouts = 0;
-                self.tray.notify(
-                    TITLE,
-                    &format!("Could not attach to the desktop; icons stay visible. {e:#}"),
-                );
+                let text = i18n::format(self.lang(), Key::AttachFailed, &[("error", &format!("{e:#}"))]);
+                self.tray.notify(TITLE, &text);
                 Attach::Failed
             }
         }
@@ -358,13 +358,8 @@ impl App {
                 .map(|p| p.display().to_string())
                 .unwrap_or_default();
             error!("Explorer restarted 3 times shortly after attaching; turning off. See {log}");
-            self.tray.notify(
-                TITLE,
-                &format!(
-                    "Explorer restarted 3 times right after IconXray attached, so it turned itself off. \
-                     Click to open the logs ({log}). Re-enable from the tray menu."
-                ),
-            );
+            let text = i18n::format(self.lang(), Key::ExplorerLoop, &[("log", &log)]);
+            self.tray.notify(TITLE, &text);
             return;
         }
         self.attach_blocked = false;
@@ -404,10 +399,8 @@ impl App {
             Ok(c) => c,
             Err(e) => {
                 warn!("Settings not applied: {e:#}");
-                self.tray.notify(
-                    TITLE,
-                    &format!("config.toml has an error; keeping the previous settings. {e:#}"),
-                );
+                let text = i18n::format(self.lang(), Key::ConfigError, &[("error", &format!("{e:#}"))]);
+                self.tray.notify(TITLE, &text);
                 return;
             }
         };
@@ -418,7 +411,11 @@ impl App {
             self.register_hotkey(&new.hotkey);
         }
         let enabled_changed = new.enabled != self.file.enabled;
+        let language_changed = new.language != self.file.language;
         self.file = new;
+        if language_changed {
+            crate::settings_ui::apply_config_language(&self.file);
+        }
         info!("Settings reloaded");
         if enabled_changed {
             self.set_enabled(self.file.enabled);
@@ -439,14 +436,18 @@ impl App {
         if text.is_empty() {
             return;
         }
+        let lang = i18n::parse(&self.file.language);
         let result = text
             .parse::<HotKey>()
-            .map_err(|e| format!("\"{text}\" is not a valid hotkey: {e}"))
+            .map_err(|e| {
+                let error = e.to_string();
+                i18n::format(lang, Key::HotkeyInvalid, &[("text", text), ("error", &error)])
+            })
             .and_then(|hk| {
-                manager
-                    .register(hk)
-                    .map(|()| hk)
-                    .map_err(|e| format!("hotkey \"{text}\" is unavailable (used by another program?): {e}"))
+                manager.register(hk).map(|()| hk).map_err(|e| {
+                    let error = e.to_string();
+                    i18n::format(lang, Key::HotkeyUnavailable, &[("text", text), ("error", &error)])
+                })
             });
         match result {
             Ok(hk) => {
@@ -472,11 +473,19 @@ impl App {
 
     // ---- helpers ------------------------------------------------------------------------------------------
 
+    fn lang(&self) -> i18n::Language {
+        i18n::parse(&self.file.language)
+    }
+
+    fn t(&self, key: Key) -> &'static str {
+        i18n::tr(self.lang(), key)
+    }
+
     fn update_tip(&mut self) {
         let tip = if self.enabled {
             TITLE.to_owned()
         } else {
-            format!("{TITLE} (off)")
+            self.t(Key::TrayOff).to_owned()
         };
         self.tray.set_tip(&tip);
     }
@@ -514,15 +523,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
     match with_app(|app| app.handle(msg, wp, lp)) {
         Some(Outcome::Handled) => LRESULT(0),
-        Some(Outcome::Menu { enabled }) => {
+        Some(Outcome::Menu { enabled, lang }) => {
             let items = [
-                MenuItem::Item { id: MENU_HOME, text: "Open IconXray", checked: false },
+                MenuItem::Item { id: MENU_HOME, text: i18n::tr(lang, Key::TrayOpen), checked: false },
                 MenuItem::Separator,
-                MenuItem::Item { id: MENU_ENABLED, text: "Enabled", checked: enabled },
-                MenuItem::Item { id: MENU_SETTINGS, text: "Settings...", checked: false },
-                MenuItem::Item { id: MENU_LOGS, text: "Open log folder", checked: false },
+                MenuItem::Item { id: MENU_ENABLED, text: i18n::tr(lang, Key::TrayEnabled), checked: enabled },
+                MenuItem::Item { id: MENU_SETTINGS, text: i18n::tr(lang, Key::TraySettings), checked: false },
+                MenuItem::Item { id: MENU_LOGS, text: i18n::tr(lang, Key::TrayLogs), checked: false },
                 MenuItem::Separator,
-                MenuItem::Item { id: MENU_EXIT, text: "Exit", checked: false },
+                MenuItem::Item { id: MENU_EXIT, text: i18n::tr(lang, Key::TrayExit), checked: false },
             ];
             if let Some(id) = tray::show_menu(hwnd, &items) {
                 with_app(|app| app.on_menu(id));
@@ -579,10 +588,18 @@ pub fn single_instance() -> Result<Option<Owned<HANDLE>>> {
 
 /// Ask the running instance to show Home. Used when the EXE is launched a second time.
 pub fn focus_existing() -> bool {
-    // Broadcast: the hidden controller window is zero-sized and can be missed by FindWindowW.
+    // The hidden controller window is top-level but zero-sized, so find it by class first. A broadcast is kept as
+    // a fallback in case the class name changes or the running instance is in a different integrity level.
     // WM_OPEN_HOME is ours, so other top-level windows simply ignore it.
     // SAFETY: custom message with no pointers; PostMessageW is cross-thread safe.
-    unsafe { PostMessageW(None, WM_OPEN_HOME, WPARAM(0), LPARAM(0)).is_ok() }
+    unsafe {
+        if let Ok(hwnd) = FindWindowW(CLASS_NAME, PCWSTR::null())
+            && PostMessageW(Some(hwnd), WM_OPEN_HOME, WPARAM(0), LPARAM(0)).is_ok()
+        {
+            return true;
+        }
+        PostMessageW(Some(HWND_BROADCAST), WM_OPEN_HOME, WPARAM(0), LPARAM(0)).is_ok()
+    }
 }
 
 /// Watches the settings file's folder (editors often replace the file) and posts WM_CONFIG_CHANGED.
