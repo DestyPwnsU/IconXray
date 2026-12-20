@@ -1,4 +1,4 @@
-//! `flashlight.exe`: the Desktop Flashlight controller.
+//! `flashlight.exe`: the IconXray controller.
 //!
 //! A GUI-subsystem program: started from Explorer or at logon it runs in the notification area without a console
 //! window. Started from a terminal, it attaches to that terminal for `--help`, `inspect` and log output.
@@ -12,6 +12,7 @@ mod console;
 mod guard;
 mod injector;
 mod inspect;
+mod settings_ui;
 mod tray;
 
 use std::path::PathBuf;
@@ -20,13 +21,13 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use simplelog::{ColorChoice, CombinedLogger, LevelFilter, SharedLogger, TermLogger, TerminalMode, WriteLogger};
 
-/// Desktop Flashlight: shows desktop icons only near the mouse cursor.
+/// IconXray: reveals desktop icons near the mouse cursor.
 ///
 /// Without a command it runs in the notification area until you choose Exit from its menu.
 #[derive(Parser)]
-#[command(name = "flashlight", version)]
+#[command(name = "iconxray", version)]
 struct Cli {
-    /// Settings file [default: %APPDATA%\DesktopFlashlight\config.toml, created on first start]
+    /// Settings file [default: %APPDATA%\IconXray\config.toml, created on first start; legacy DesktopFlashlight path is migrated if found]
     #[arg(long, value_name = "PATH")]
     config: Option<PathBuf>,
     /// Debug logging
@@ -42,7 +43,7 @@ enum Command {
     Inspect,
 }
 
-/// Logs to the terminal (when started from one) and, for the tray app, to `%LOCALAPPDATA%\DesktopFlashlight\controller.log`.
+/// Logs to the terminal (when started from one) and, for the tray app, to `%LOCALAPPDATA%\IconXray\controller.log`.
 fn init_logging(verbose: bool, console: bool, to_file: bool) {
     let level = if verbose { LevelFilter::Debug } else { LevelFilter::Info };
     let mut loggers: Vec<Box<dyn SharedLogger>> = Vec::new();
@@ -75,13 +76,13 @@ fn main() -> ExitCode {
             Ok(Some(lock)) => Some(lock),
             Ok(None) => {
                 app::message_box(
-                    "Desktop Flashlight is already running. Look for its icon in the notification area.",
+                    "IconXray is already running. Look for its icon in the notification area.",
                     false,
                 );
                 return ExitCode::SUCCESS;
             }
             Err(e) => {
-                app::message_box(&format!("Desktop Flashlight could not start.\n\n{e:#}"), true);
+                app::message_box(&format!("IconXray could not start.\n\n{e:#}"), true);
                 return ExitCode::FAILURE;
             }
         }
@@ -99,7 +100,7 @@ fn main() -> ExitCode {
         Err(e) => {
             log::error!("{e:#}");
             if tray_mode {
-                app::message_box(&format!("Desktop Flashlight could not start.\n\n{e:#}"), true);
+                app::message_box(&format!("IconXray could not start.\n\n{e:#}"), true);
             }
             ExitCode::FAILURE
         }

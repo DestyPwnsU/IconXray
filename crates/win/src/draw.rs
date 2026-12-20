@@ -1,6 +1,6 @@
 //! `NM_CUSTOMDRAW` decisions for the flashlight.
 
-use flashlight_core::draw::{HIDDEN, ItemState, OPAQUE, near_cursor, target_alpha};
+use flashlight_core::draw::{HIDDEN, ItemState, OPAQUE, cursor_distance_shape, near_cursor_shape, target_alpha};
 use flashlight_core::{Config, Point, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -33,6 +33,10 @@ pub struct CustomDrawHandler {
     pub dragging: bool,
     /// The radius in physical pixels for the monitor under the cursor (`config.radius_px` scaled by its DPI).
     pub radius_px: u32,
+    /// X-Ray inner radius in physical pixels.
+    pub inner_radius_px: u32,
+    /// X-Ray outer radius in physical pixels.
+    pub outer_radius_px: u32,
 }
 
 impl CustomDrawHandler {
@@ -82,16 +86,37 @@ impl CustomDrawHandler {
         if !self.config.enabled || self.dragging {
             return OPAQUE;
         }
-        let near_cursor = near_cursor(cursor, rect, self.radius_px);
-        // Lit items need no selection query, and none is needed when nothing is selected.
-        let forced = !(near_cursor && !idle)
+        let shape = match self.config.shape {
+            flashlight_core::config::RevealShape::Circle => 0,
+            flashlight_core::config::RevealShape::Square => 1,
+            flashlight_core::config::RevealShape::Diamond => 2,
+            flashlight_core::config::RevealShape::Triangle => 3,
+            flashlight_core::config::RevealShape::Star => 4,
+        };
+        let near_cursor = near_cursor_shape(cursor, rect, self.radius_px, shape);
+        let distance_px = cursor_distance_shape(cursor, rect, shape);
+        // Lit/revealed items need no selection query, and none is needed when nothing is selected.
+        let reveal_candidate = match self.config.mode {
+            flashlight_core::config::RevealMode::Flashlight => near_cursor && !idle,
+            flashlight_core::config::RevealMode::Xray => !idle && distance_px <= self.outer_radius_px,
+        };
+        let forced = !reveal_candidate
             && (frame.renamed == Some(item) || (frame.any_selected && listview::is_selected(self.listview, item)));
+        let now_ms = now_ms();
         let state = ItemState {
             forced,
             near_cursor,
             idle,
+            distance_px,
+            item_index: item as u32,
+            now_ms,
         };
-        target_alpha(&self.config, state)
+        // For X-Ray, use per-monitor radii by applying a temporary config view.
+        let mut cfg = self.config;
+        cfg.radius_px = self.radius_px;
+        cfg.inner_radius_px = self.inner_radius_px;
+        cfg.outer_radius_px = self.outer_radius_px;
+        target_alpha(&cfg, state)
     }
 }
 
@@ -112,4 +137,9 @@ fn desktop_is_active() -> bool {
         let foreground = GetForegroundWindow();
         !foreground.is_invalid() && GetWindowThreadProcessId(foreground, None) == GetCurrentThreadId()
     }
+}
+
+fn now_ms() -> u64 {
+    // SAFETY: always available.
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }
 }

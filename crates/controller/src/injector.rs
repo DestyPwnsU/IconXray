@@ -1,4 +1,4 @@
-//! Loads `flashlight_hook.dll` into Explorer's desktop thread and removes it again.
+//! Loads `flashlight_hook.dll` into Explorer's desktop thread and removes it again. (internal DLL name kept for build compatibility)
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -22,12 +22,12 @@ const DLL_NAME: &str = "flashlight_hook.dll";
 const DETACH_TIMEOUT_MS: u32 = 2000;
 const ATTACH_WAIT: Duration = Duration::from_secs(3);
 
-/// Copies the DLL next to `flashlight.exe` to `%LOCALAPPDATA%\DesktopFlashlight\bin\flashlight_hook-<hash>.dll`.
+/// Copies the DLL next to the app exe to `%LOCALAPPDATA%\IconXray\bin\flashlight_hook-<hash>.dll`.
 ///
 /// A loaded DLL stays locked inside Explorer, so a content-named copy lets rebuilds load fresh. Older copies are
 /// deleted; copies still loaded in Explorer fail to delete, which is ignored.
 pub fn prepare_dll() -> Result<PathBuf> {
-    let exe = std::env::current_exe().context("locating flashlight.exe")?;
+    let exe = std::env::current_exe().context("locating IconXray executable")?;
     let src = exe.with_file_name(DLL_NAME);
     let bytes =
         std::fs::read(&src).with_context(|| format!("reading {} (build the whole workspace)", src.display()))?;
@@ -58,11 +58,11 @@ pub fn prepare_dll() -> Result<PathBuf> {
     Ok(dest)
 }
 
-/// Sends DETACH to whatever flashlight may be attached (for example, left over from a crashed run).
+/// Sends DETACH to whatever IconXray hook may be attached (for example, left over from a crashed run).
 pub fn detach_previous(listview: HWND) {
     let Some(m) = messages() else { return };
     if let Ok(1) = send_timeout(listview, m.detach, 0, 0, DETACH_TIMEOUT_MS) {
-        info!("Detached a flashlight left over from an earlier run");
+        info!("Detached an IconXray hook left over from an earlier run");
     }
 }
 
@@ -71,7 +71,7 @@ fn is_attached(listview: HWND) -> bool {
     !unsafe { GetPropW(listview, ATTACHED_PROP) }.0.is_null()
 }
 
-/// An installed hook. Dropping it detaches the flashlight, unhooks and unloads the controller's copy of the DLL.
+/// An installed hook. Dropping it detaches IconXray, unhooks and unloads the controller's copy of the DLL.
 pub struct Injection {
     listview: HWND,
     hook: HHOOK,
@@ -85,12 +85,12 @@ impl Injection {
         unsafe { IsWindow(Some(self.listview)) }.as_bool()
     }
 
-    /// True while the flashlight inside Explorer reports itself attached.
+    /// True while IconXray inside Explorer reports itself attached.
     pub fn is_attached(&self) -> bool {
         is_attached(self.listview)
     }
 
-    /// Tells the flashlight to re-read the shared config.
+    /// Tells IconXray to re-read the shared config.
     pub fn reload(&self) {
         if let Some(m) = messages() {
             // SAFETY: posting a registered message with no pointers.

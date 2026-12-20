@@ -11,11 +11,11 @@ use windows::Win32::System::Registry::{
 use windows::core::{PCWSTR, w};
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const VALUE_NAME: PCWSTR = w!("DesktopFlashlight");
+const VALUE_NAME: PCWSTR = w!("IconXray");
 
 /// The command stored in the Run key: this executable, quoted.
 fn command() -> Result<String> {
-    let exe = std::env::current_exe().context("locating flashlight.exe")?;
+    let exe = std::env::current_exe().context("locating IconXray executable")?;
     Ok(format!("\"{}\"", exe.display()))
 }
 

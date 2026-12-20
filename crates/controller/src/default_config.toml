@@ -1,26 +1,50 @@
-# Desktop Flashlight settings.
+# IconXray settings.
 
 # Master switch. false draws every icon normally.
 enabled = true
 
-# Icons whose bounds come within this many logical pixels of the cursor are drawn (scaled by the monitor's DPI).
+# Reveal style: "flashlight" (classic single radius) or "xray" (soft gradient).
+mode = "flashlight"
+
+# Reveal shape: circle, square, diamond, triangle, star.
+shape = "circle"
+
+# Flashlight mode radius (logical pixels, scaled by monitor DPI).
 radius = 160
 
-# Opacity of icons outside the radius, in percent.
+# X-Ray mode radii (logical pixels): inner = fully revealed, outer = fades to rest visibility.
+inner_radius = 20
+outer_radius = 240
+
+# Rest visibility (icons away from cursor), in percent. 0 = fully transparent.
 idle_opacity = 0
 
-# Fade between states. false switches hard on/off and ignores idle_opacity.
+# Reveal visibility cap, in percent. 100 = fully opaque.
+max_opacity = 100
+
+# Smooth fade animation. false snaps instantly (still respects opacity caps).
 fade = true
 fade_in_ms = 120
 fade_out_ms = 400
-# Frames per second while icons fade (10-100). 30 halves Explorer's redrawing during fades, slightly less smooth.
+# Frames per second while icons fade/twinkle (10-100).
 fade_fps = 60
 
-# Fade lit icons out after the mouse rests this long; 0 keeps them lit.
+# Fade icons out after the mouse rests this long; 0 keeps them revealed.
 hide_after_idle_ms = 1500
 
-# Selected icons are always drawn while the desktop is the active window.
+# Selected icons stay visible while the desktop is the active window.
 always_show_selected = true
 
-# Global hotkey that toggles the flashlight, e.g. "Ctrl+Shift+F12"; "" disables it.
+# Global hotkey that toggles IconXray, e.g. "Ctrl+Shift+F12"; "" disables it.
 hotkey = "Ctrl+Alt+F"
+
+# Gentle twinkle while icons are revealed (not when fully hidden at rest).
+twinkle = false
+# Twinkle amount (0-100).
+twinkle_strength = 25
+# Twinkle cycle speed in milliseconds (higher = slower).
+twinkle_speed_ms = 1400
+
+# Settings window position memory.
+settings_window_x = 120
+settings_window_y = 120

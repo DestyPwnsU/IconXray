@@ -35,9 +35,41 @@ impl Rect {
     /// Squared distance from `p` to the nearest point of the rectangle; 0 when `p` is inside or on an edge.
     /// Saturates at `u64::MAX` for points billions of pixels apart.
     pub fn distance_sq(&self, p: Point) -> u64 {
+        self.distance_sq_shape(p, 0)
+    }
+
+    /// Distance (squared-like) using a shape metric around the cursor point.
+    /// `shape`: 0=circle,1=square,2=diamond,3=triangle,4=star.
+    pub fn distance_sq_shape(&self, p: Point, shape: u8) -> u64 {
         let dx = axis_gap(p.x, self.left, self.right);
         let dy = axis_gap(p.y, self.top, self.bottom);
-        (dx * dx).saturating_add(dy * dy)
+        match shape {
+            1 => { // square / chebyshev
+                let m = dx.max(dy);
+                m.saturating_mul(m)
+            }
+            2 => { // diamond / manhattan
+                let m = dx.saturating_add(dy);
+                m.saturating_mul(m) / 2
+            }
+            3 => { // triangle (point-up feel): stronger weight above, softer below
+                let ux = dx;
+                let uy = if p.y < self.top { dy.saturating_mul(2) } else { dy / 2 + dx / 3 };
+                let m = ux.saturating_add(uy);
+                m.saturating_mul(m) / 2
+            }
+            4 => { // star-ish approximation: circle blended with diamond spikes
+                let circ = (dx * dx).saturating_add(dy * dy) as f64;
+                let man = ((dx.saturating_add(dy) as f64).powi(2)) / 2.0;
+                let ax = dx as f64;
+                let ay = dy as f64;
+                let ang = ay.atan2(ax.max(0.0001));
+                let k = (ang * 5.0).cos().abs(); // spikes
+                let d = circ * (0.72 + 0.28 * (1.0 - k)) + man * (0.35 * k);
+                if d < 0.0 { 0 } else if d >= (u64::MAX as f64) { u64::MAX } else { d as u64 }
+            }
+            _ => (dx * dx).saturating_add(dy * dy),
+        }
     }
 
     /// The rectangle grown by `by` pixels on every side (saturating).
@@ -53,8 +85,12 @@ impl Rect {
     /// True if any point of the rectangle lies within `radius` of `p`.
     /// Measuring to the nearest edge makes large items light up as soon as the cursor reaches their edge.
     pub fn within_radius(&self, p: Point, radius: u32) -> bool {
+        self.within_radius_shape(p, radius, 0)
+    }
+
+    pub fn within_radius_shape(&self, p: Point, radius: u32, shape: u8) -> bool {
         let r = u64::from(radius);
-        self.distance_sq(p) <= r * r
+        self.distance_sq_shape(p, shape) <= r * r
     }
 }
 

@@ -1,4 +1,4 @@
-//! `flashlight.exe inspect`: prints the desktop window tree and every icon's rect.
+//! `iconxray inspect`: prints the desktop window tree and every icon's rect.
 //!
 //! LVM_GETITEMRECT and LVM_GETITEMTEXTW take pointers, which are not marshalled across processes, so the buffers
 //! live in a small scratch block allocated inside Explorer and freed afterwards. Nothing is injected, and the desktop is

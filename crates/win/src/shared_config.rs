@@ -1,4 +1,4 @@
-//! The `Local\DesktopFlashlight.Config.v1` file mapping.
+//! The `Local\IconXray.Config.v1` file mapping.
 //!
 //! The controller owns the mapping and writes [`SharedConfig`] with a sequence lock; the hook copies it on attach and
 //! on RELOAD without ever waiting.
@@ -13,7 +13,7 @@ use windows::Win32::System::Memory::{
 };
 use windows::core::{Owned, PCWSTR, w};
 
-pub const MAPPING_NAME: PCWSTR = w!("Local\\DesktopFlashlight.Config.v1");
+pub const MAPPING_NAME: PCWSTR = w!("Local\\IconXray.Config.v1");
 const SIZE: usize = size_of::<SharedConfig>();
 const READ_ATTEMPTS: usize = 16;
 

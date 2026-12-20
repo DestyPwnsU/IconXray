@@ -1,0 +1,516 @@
+//! Bare-bones but friendlier Win32 settings window for IconXray.
+
+#![allow(unsafe_op_in_unsafe_fn)]
+
+use std::cell::RefCell;
+
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{DEFAULT_GUI_FONT, GetStockObject, HGDIOBJ};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Controls::{TBM_SETPOS, TBM_SETRANGE, TRACKBAR_CLASSW, WC_BUTTONW, WC_COMBOBOXW, WC_STATICW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    BS_AUTOCHECKBOX, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CREATESTRUCTW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetDlgItem, GetWindowLongPtrW, GetWindowRect,
+    GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW,
+    IsWindowVisible, LoadCursorW, PostMessageW, RegisterClassW, SendMessageW, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowTextW, ShowWindow, SW_SHOW, WINDOW_STYLE, WM_APP,
+    WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_HSCROLL, WM_NCDESTROY, WM_SETFONT, WNDCLASSW,
+    WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+};
+use windows::core::{PCWSTR, w};
+
+use crate::config_file::{self, FileConfig};
+
+pub const WM_SETTINGS_SAVED: u32 = WM_APP + 40;
+
+const CLASS_NAME: PCWSTR = w!("IconXray.Settings");
+
+const ID_MODE: i32 = 100;
+const ID_SHAPE: i32 = 117;
+const ID_INNER: i32 = 101;
+const ID_OUTER: i32 = 102;
+const ID_RADIUS: i32 = 103;
+const ID_IDLE_OPACITY: i32 = 104;
+const ID_MAX_OPACITY: i32 = 105;
+const ID_FADE: i32 = 106;
+const ID_FADE_IN: i32 = 107;
+const ID_FADE_OUT: i32 = 108;
+const ID_FADE_FPS: i32 = 109;
+const ID_HIDE_IDLE: i32 = 110;
+const ID_HOTKEY: i32 = 111;
+const ID_ALWAYS_SELECTED: i32 = 112;
+const ID_AUTOSTART: i32 = 113;
+const ID_TWINKLE: i32 = 114;
+const ID_TWINKLE_STRENGTH: i32 = 115;
+const ID_TWINKLE_SPEED: i32 = 116;
+const ID_SAVE: i32 = 120;
+const ID_CANCEL: i32 = 121;
+const ID_ABOUT: i32 = 122;
+const ID_OPEN_CONFIG: i32 = 123;
+const ID_OPEN_LOGS: i32 = 124;
+const ID_PRESET_XRAY: i32 = 130;
+const ID_PRESET_FLASHLIGHT: i32 = 131;
+const ID_PRESET_GHOST: i32 = 132;
+const ID_PRESET_TWINKLE: i32 = 133;
+
+const ID_LBL_INNER: i32 = 201;
+const ID_LBL_OUTER: i32 = 202;
+const ID_LBL_RADIUS: i32 = 203;
+const ID_LBL_IDLE: i32 = 204;
+const ID_LBL_MAX: i32 = 205;
+const ID_LBL_FADE_IN: i32 = 206;
+const ID_LBL_FADE_OUT: i32 = 207;
+const ID_LBL_FPS: i32 = 208;
+const ID_LBL_HIDE: i32 = 209;
+const ID_LBL_TWINKLE_STRENGTH: i32 = 210;
+const ID_LBL_TWINKLE_SPEED: i32 = 211;
+
+struct UiState {
+    parent: HWND,
+    config_path: std::path::PathBuf,
+}
+
+thread_local! {
+    static UI_HWND: RefCell<Option<isize>> = const { RefCell::new(None) };
+}
+
+pub fn show(parent: HWND, config_path: std::path::PathBuf, cfg: &FileConfig, autostart: bool) {
+    unsafe {
+        if let Some(hwnd) = UI_HWND.with(|c| *c.borrow()) {
+            let hwnd = HWND(hwnd as *mut _);
+            if IsWindowVisible(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_SHOW);
+                let _ = SetForegroundWindow(hwnd);
+                return;
+            }
+        }
+        let _ = create_window(parent, config_path, cfg.clone(), autostart);
+    }
+}
+
+unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: FileConfig, autostart: bool) -> windows::core::Result<HWND> {
+    let instance = GetModuleHandleW(None)?;
+    let class = WNDCLASSW {
+        lpfnWndProc: Some(wndproc),
+        hInstance: instance.into(),
+        lpszClassName: CLASS_NAME,
+        hCursor: LoadCursorW(None, IDC_ARROW)?,
+        hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH((6) as *mut _),
+        ..Default::default()
+    };
+    let _ = RegisterClassW(&class);
+
+    let x = if cfg.settings_window_x == 0 { 120 } else { cfg.settings_window_x };
+    let y0 = if cfg.settings_window_y == 0 { 120 } else { cfg.settings_window_y };
+    let state = Box::new(UiState { parent, config_path });
+    let hwnd = CreateWindowExW(
+        WS_EX_TOOLWINDOW,
+        CLASS_NAME,
+        w!("IconXray Settings"),
+        WS_CAPTION | WS_SYSMENU | WINDOW_STYLE(WS_VISIBLE.0),
+        x,
+        y0,
+        700,
+        670,
+        None,
+        None,
+        Some(instance.into()),
+        Some(Box::into_raw(state) as *const _),
+    )?;
+
+    let font = GetStockObject(DEFAULT_GUI_FONT);
+    let mut y = 12i32;
+    let lx = 16i32;
+    let cx = 250i32;
+    let vw = 280i32;
+    let vx = 540i32;
+    let rh = 34i32;
+
+    label(hwnd, font, "Make it yours. Pick a preset, then fine-tune with sliders.", lx, y, 640, 20, 0);
+    y += 28;
+    button(hwnd, font, ID_PRESET_XRAY, "X-Ray (default)", lx, y, 140, 28);
+    button(hwnd, font, ID_PRESET_FLASHLIGHT, "Flashlight", lx + 150, y, 110, 28);
+    button(hwnd, font, ID_PRESET_GHOST, "Ghost Mode", lx + 270, y, 110, 28);
+    button(hwnd, font, ID_PRESET_TWINKLE, "Twinkle Xmas", lx + 390, y, 120, 28);
+    y += 40;
+
+    // Hidden mode combo (presets set mode; selector removed for simplicity).
+    let mode_combo = combo(hwnd, font, ID_MODE, -1000, -1000, 10, 10);
+    add_combo(mode_combo, "X-Ray (soft gradient)");
+    add_combo(mode_combo, "Flashlight (classic)");
+    let mode_sel = if cfg.mode.eq_ignore_ascii_case("flashlight") { 1 } else { 0 };
+    SendMessageW(mode_combo, CB_SETCURSEL, Some(WPARAM(mode_sel)), Some(LPARAM(0)));
+
+
+    label(hwnd, font, "Reveal shape", lx, y, 200, 20, 0);
+    let shape_combo = combo(hwnd, font, ID_SHAPE, cx, y - 2, 220, 160);
+    add_combo(shape_combo, "Circle");
+    add_combo(shape_combo, "Square");
+    add_combo(shape_combo, "Diamond");
+    add_combo(shape_combo, "Triangle");
+    add_combo(shape_combo, "Star");
+    let shape_sel = match cfg.shape.to_ascii_lowercase().as_str() { "square" => 1, "diamond" => 2, "triangle" => 3, "star" => 4, _ => 0 };
+    SendMessageW(shape_combo, CB_SETCURSEL, Some(WPARAM(shape_sel)), Some(LPARAM(0)));
+    y += rh;
+
+    slider_row(hwnd, font, "Inner clear zone", lx, cx, vw, vx, y, ID_INNER, ID_LBL_INNER, 0, 600, cfg.inner_radius as i32, "px");
+    y += rh;
+    slider_row(hwnd, font, "Outer fade zone", lx, cx, vw, vx, y, ID_OUTER, ID_LBL_OUTER, 20, 1000, cfg.outer_radius as i32, "px");
+    y += rh;
+    slider_row(hwnd, font, "Flashlight radius", lx, cx, vw, vx, y, ID_RADIUS, ID_LBL_RADIUS, 20, 1000, cfg.radius as i32, "px");
+    y += rh;
+    slider_row(hwnd, font, "Rest visibility (min)", lx, cx, vw, vx, y, ID_IDLE_OPACITY, ID_LBL_IDLE, 0, 100, cfg.idle_opacity as i32, "%");
+    y += rh;
+    slider_row(hwnd, font, "Reveal visibility (max)", lx, cx, vw, vx, y, ID_MAX_OPACITY, ID_LBL_MAX, 1, 100, cfg.max_opacity as i32, "%");
+    y += rh;
+
+    checkbox(hwnd, font, ID_FADE, "Smooth fade animation", lx, y, 220, 22, cfg.fade);
+    checkbox(hwnd, font, ID_TWINKLE, "Gentle twinkle when revealed", cx, y, 260, 22, cfg.twinkle);
+    y += rh;
+    slider_row(hwnd, font, "Fade in", lx, cx, vw, vx, y, ID_FADE_IN, ID_LBL_FADE_IN, 0, 2000, cfg.fade_in_ms as i32, "ms");
+    y += rh;
+    slider_row(hwnd, font, "Fade out", lx, cx, vw, vx, y, ID_FADE_OUT, ID_LBL_FADE_OUT, 0, 4000, cfg.fade_out_ms as i32, "ms");
+    y += rh;
+    slider_row(hwnd, font, "Smoothness (FPS)", lx, cx, vw, vx, y, ID_FADE_FPS, ID_LBL_FPS, 10, 100, cfg.fade_fps as i32, "fps");
+    y += rh;
+    slider_row(hwnd, font, "Hide after idle", lx, cx, vw, vx, y, ID_HIDE_IDLE, ID_LBL_HIDE, 0, 10000, cfg.hide_after_idle_ms as i32, "ms");
+    y += rh;
+    slider_row(hwnd, font, "Twinkle amount", lx, cx, vw, vx, y, ID_TWINKLE_STRENGTH, ID_LBL_TWINKLE_STRENGTH, 0, 100, cfg.twinkle_strength as i32, "%");
+    y += rh;
+    slider_row(hwnd, font, "Twinkle speed", lx, cx, vw, vx, y, ID_TWINKLE_SPEED, ID_LBL_TWINKLE_SPEED, 200, 5000, cfg.twinkle_speed_ms as i32, "ms");
+    y += rh;
+
+    label(hwnd, font, "Hotkey", lx, y, 120, 20, 0);
+    let hot = edit_text(hwnd, font, ID_HOTKEY, cx, y - 2, 220, 24, &cfg.hotkey);
+    let _ = hot;
+    y += rh;
+    checkbox(hwnd, font, ID_ALWAYS_SELECTED, "Keep selected icons visible", lx, y, 260, 22, cfg.always_show_selected);
+    checkbox(hwnd, font, ID_AUTOSTART, "Start with Windows", cx + 40, y, 220, 22, autostart);
+    y += 40;
+
+    button(hwnd, font, ID_SAVE, "Save && Apply", lx, y, 130, 30);
+    button(hwnd, font, ID_CANCEL, "Close", lx + 140, y, 90, 30);
+    button(hwnd, font, ID_OPEN_CONFIG, "Open config file", lx + 240, y, 130, 30);
+    button(hwnd, font, ID_OPEN_LOGS, "Open logs", lx + 380, y, 100, 30);
+    button(hwnd, font, ID_ABOUT, "About", lx + 490, y, 80, 30);
+    y += 42;
+    label(hwnd, font, "Tip: Ghost Mode keeps icons faintly visible (15%-50%). Twinkle Xmas sparkles icons individually when revealed. Pick any shape you like. Window position is remembered.", lx, y, 650, 40, 0);
+
+    let _ = ShowWindow(hwnd, SW_SHOW);
+    let _ = SetForegroundWindow(hwnd);
+    UI_HWND.with(|c| *c.borrow_mut() = Some(hwnd.0 as isize));
+    Ok(hwnd)
+}
+
+unsafe fn slider_row(parent: HWND, font: HGDIOBJ, name: &str, lx: i32, cx: i32, vw: i32, vx: i32, y: i32, id: i32, val_id: i32, min: i32, max: i32, value: i32, suffix: &str) {
+    label(parent, font, name, lx, y + 4, 220, 20, 0);
+    let slider = CreateWindowExW(Default::default(), TRACKBAR_CLASSW, PCWSTR::null(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(0x0001), cx, y, vw, 30, Some(parent), Some(HMENU(id as *mut _)), None, None).unwrap_or_default();
+    let _ = SendMessageW(slider, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
+    let _ = SendMessageW(slider, TBM_SETRANGE, Some(WPARAM(1)), Some(LPARAM(((min as u16 as u32) | ((max as u16 as u32) << 16)) as isize)));
+    let v = value.clamp(min, max);
+    let _ = SendMessageW(slider, TBM_SETPOS, Some(WPARAM(1)), Some(LPARAM(v as isize)));
+    let txt = format!("{} {}", v, suffix);
+    label(parent, font, &txt, vx, y + 4, 120, 20, val_id);
+}
+
+unsafe fn label(parent: HWND, font: HGDIOBJ, text: &str, x: i32, y: i32, w_: i32, h: i32, id: i32) -> HWND {
+    let textw = to_wide(text);
+    let hwnd = CreateWindowExW(Default::default(), WC_STATICW, PCWSTR(textw.as_ptr()), WS_CHILD | WS_VISIBLE, x, y, w_, h, Some(parent), Some(HMENU(id as *mut _)), None, None).unwrap_or_default();
+    let _ = SendMessageW(hwnd, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
+    hwnd
+}
+unsafe fn edit_text(parent: HWND, font: HGDIOBJ, id: i32, x: i32, y: i32, w_: i32, h: i32, value: &str) -> HWND {
+    let hwnd = CreateWindowExW(windows::Win32::UI::WindowsAndMessaging::WS_EX_CLIENTEDGE, windows::Win32::UI::Controls::WC_EDITW, PCWSTR::null(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(windows::Win32::UI::WindowsAndMessaging::ES_AUTOHSCROLL as u32), x, y, w_, h, Some(parent), Some(HMENU(id as *mut _)), None, None).unwrap_or_default();
+    let _ = SendMessageW(hwnd, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
+    set_text(hwnd, value);
+    hwnd
+}
+unsafe fn checkbox(parent: HWND, font: HGDIOBJ, id: i32, text: &str, x: i32, y: i32, w_: i32, h: i32, checked: bool) {
+    let textw = to_wide(text);
+    let hwnd = CreateWindowExW(Default::default(), WC_BUTTONW, PCWSTR(textw.as_ptr()), WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32), x, y, w_, h, Some(parent), Some(HMENU(id as *mut _)), None, None).unwrap_or_default();
+    let _ = SendMessageW(hwnd, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
+    let _ = SendMessageW(hwnd, windows::Win32::UI::WindowsAndMessaging::BM_SETCHECK, Some(WPARAM(if checked {1} else {0})), Some(LPARAM(0)));
+}
+unsafe fn button(parent: HWND, font: HGDIOBJ, id: i32, text: &str, x: i32, y: i32, w_: i32, h: i32) {
+    let textw = to_wide(text);
+    let hwnd = CreateWindowExW(Default::default(), WC_BUTTONW, PCWSTR(textw.as_ptr()), WS_CHILD | WS_VISIBLE | WS_TABSTOP, x, y, w_, h, Some(parent), Some(HMENU(id as *mut _)), None, None).unwrap_or_default();
+    let _ = SendMessageW(hwnd, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
+}
+unsafe fn combo(parent: HWND, font: HGDIOBJ, id: i32, x: i32, y: i32, w_: i32, h: i32) -> HWND {
+    let hwnd = CreateWindowExW(Default::default(), WC_COMBOBOXW, PCWSTR::null(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(CBS_DROPDOWNLIST as u32), x, y, w_, h, Some(parent), Some(HMENU(id as *mut _)), None, None).unwrap_or_default();
+    let _ = SendMessageW(hwnd, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
+    hwnd
+}
+unsafe fn add_combo(hwnd: HWND, text: &str) {
+    let textw = to_wide(text);
+    let _ = SendMessageW(hwnd, CB_ADDSTRING, Some(WPARAM(0)), Some(LPARAM(textw.as_ptr() as isize)));
+}
+
+fn to_wide(s: &str) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+}
+
+unsafe fn set_text(hwnd: HWND, s: &str) {
+    let w = to_wide(s);
+    let _ = SetWindowTextW(hwnd, PCWSTR(w.as_ptr()));
+}
+unsafe fn get_text(parent: HWND, id: i32) -> String {
+    let hwnd = GetDlgItem(Some(parent), id).unwrap_or_default();
+    let len = GetWindowTextLengthW(hwnd);
+    let mut buf = vec![0u16; (len + 1) as usize];
+    let got = GetWindowTextW(hwnd, &mut buf);
+    String::from_utf16_lossy(&buf[..got as usize])
+}
+unsafe fn get_check(parent: HWND, id: i32) -> bool {
+    let hwnd = GetDlgItem(Some(parent), id).unwrap_or_default();
+    SendMessageW(hwnd, windows::Win32::UI::WindowsAndMessaging::BM_GETCHECK, Some(WPARAM(0)), Some(LPARAM(0))).0 == 1
+}
+unsafe fn get_combo(parent: HWND, id: i32) -> i32 {
+    let hwnd = GetDlgItem(Some(parent), id).unwrap_or_default();
+    SendMessageW(hwnd, CB_GETCURSEL, Some(WPARAM(0)), Some(LPARAM(0))).0 as i32
+}
+unsafe fn get_slider(parent: HWND, id: i32) -> u32 {
+    let hwnd = GetDlgItem(Some(parent), id).unwrap_or_default();
+    SendMessageW(hwnd, windows::Win32::UI::WindowsAndMessaging::WM_USER, Some(WPARAM(0)), Some(LPARAM(0))).0 as u32
+}
+unsafe fn set_slider(parent: HWND, id: i32, val: i32) {
+    let hwnd = GetDlgItem(Some(parent), id).unwrap_or_default();
+    let _ = SendMessageW(hwnd, TBM_SETPOS, Some(WPARAM(1)), Some(LPARAM(val as isize)));
+}
+unsafe fn set_check(parent: HWND, id: i32, checked: bool) {
+    let hwnd = GetDlgItem(Some(parent), id).unwrap_or_default();
+    let _ = SendMessageW(hwnd, windows::Win32::UI::WindowsAndMessaging::BM_SETCHECK, Some(WPARAM(if checked {1} else {0})), Some(LPARAM(0)));
+}
+unsafe fn set_combo(parent: HWND, id: i32, sel: i32) {
+    let hwnd = GetDlgItem(Some(parent), id).unwrap_or_default();
+    let _ = SendMessageW(hwnd, CB_SETCURSEL, Some(WPARAM(sel as usize)), Some(LPARAM(0)));
+}
+
+unsafe fn update_value_labels(hwnd: HWND) {
+    let pairs = [
+        (ID_INNER, ID_LBL_INNER, "px"),
+        (ID_OUTER, ID_LBL_OUTER, "px"),
+        (ID_RADIUS, ID_LBL_RADIUS, "px"),
+        (ID_IDLE_OPACITY, ID_LBL_IDLE, "%"),
+        (ID_MAX_OPACITY, ID_LBL_MAX, "%"),
+        (ID_FADE_IN, ID_LBL_FADE_IN, "ms"),
+        (ID_FADE_OUT, ID_LBL_FADE_OUT, "ms"),
+        (ID_FADE_FPS, ID_LBL_FPS, "fps"),
+        (ID_HIDE_IDLE, ID_LBL_HIDE, "ms"),
+        (ID_TWINKLE_STRENGTH, ID_LBL_TWINKLE_STRENGTH, "%"),
+        (ID_TWINKLE_SPEED, ID_LBL_TWINKLE_SPEED, "ms"),
+    ];
+    for (slider, label_id, suffix) in pairs {
+        let v = get_slider(hwnd, slider);
+        let text = format!("{} {}", v, suffix);
+        if let Ok(lbl) = GetDlgItem(Some(hwnd), label_id) {
+            set_text(lbl, &text);
+        }
+    }
+}
+
+unsafe fn apply_preset(hwnd: HWND, preset: i32) {
+    match preset {
+        ID_PRESET_XRAY => {
+            set_combo(hwnd, ID_MODE, 0);
+            set_slider(hwnd, ID_INNER, 20);
+            set_slider(hwnd, ID_OUTER, 240);
+            set_slider(hwnd, ID_RADIUS, 180);
+            set_slider(hwnd, ID_IDLE_OPACITY, 0);
+            set_slider(hwnd, ID_MAX_OPACITY, 100);
+            set_check(hwnd, ID_FADE, true);
+            set_slider(hwnd, ID_FADE_IN, 120);
+            set_slider(hwnd, ID_FADE_OUT, 400);
+            set_slider(hwnd, ID_FADE_FPS, 60);
+            set_slider(hwnd, ID_HIDE_IDLE, 1500);
+            set_check(hwnd, ID_TWINKLE, false);
+            set_slider(hwnd, ID_TWINKLE_STRENGTH, 25);
+            set_slider(hwnd, ID_TWINKLE_SPEED, 1400);
+        }
+        ID_PRESET_FLASHLIGHT => {
+            set_combo(hwnd, ID_MODE, 1);
+            set_slider(hwnd, ID_RADIUS, 160);
+            set_slider(hwnd, ID_INNER, 80);
+            set_slider(hwnd, ID_OUTER, 180);
+            set_slider(hwnd, ID_IDLE_OPACITY, 0);
+            set_slider(hwnd, ID_MAX_OPACITY, 100);
+            set_check(hwnd, ID_FADE, true);
+            set_slider(hwnd, ID_FADE_IN, 120);
+            set_slider(hwnd, ID_FADE_OUT, 400);
+            set_slider(hwnd, ID_FADE_FPS, 60);
+            set_slider(hwnd, ID_HIDE_IDLE, 1500);
+            set_check(hwnd, ID_TWINKLE, false);
+            set_slider(hwnd, ID_TWINKLE_STRENGTH, 15);
+            set_slider(hwnd, ID_TWINKLE_SPEED, 1400);
+        }
+        ID_PRESET_GHOST => {
+            set_combo(hwnd, ID_MODE, 0);
+            set_slider(hwnd, ID_INNER, 30);
+            set_slider(hwnd, ID_OUTER, 260);
+            set_slider(hwnd, ID_RADIUS, 180);
+            set_slider(hwnd, ID_IDLE_OPACITY, 15); // always somewhat visible
+            set_slider(hwnd, ID_MAX_OPACITY, 50);  // never too solid
+            set_check(hwnd, ID_FADE, true);
+            set_slider(hwnd, ID_FADE_IN, 180);
+            set_slider(hwnd, ID_FADE_OUT, 700);
+            set_slider(hwnd, ID_FADE_FPS, 60);
+            set_slider(hwnd, ID_HIDE_IDLE, 0);
+            set_check(hwnd, ID_TWINKLE, false);
+            set_slider(hwnd, ID_TWINKLE_STRENGTH, 10);
+            set_slider(hwnd, ID_TWINKLE_SPEED, 1800);
+        }
+        ID_PRESET_TWINKLE => {
+            set_combo(hwnd, ID_MODE, 0);
+            set_slider(hwnd, ID_INNER, 25);
+            set_slider(hwnd, ID_OUTER, 260);
+            set_slider(hwnd, ID_RADIUS, 190);
+            set_slider(hwnd, ID_IDLE_OPACITY, 0);
+            set_slider(hwnd, ID_MAX_OPACITY, 100);
+            set_check(hwnd, ID_FADE, true);
+            set_slider(hwnd, ID_FADE_IN, 140);
+            set_slider(hwnd, ID_FADE_OUT, 550);
+            set_slider(hwnd, ID_FADE_FPS, 60);
+            set_slider(hwnd, ID_HIDE_IDLE, 1500);
+            set_check(hwnd, ID_TWINKLE, true);
+            set_slider(hwnd, ID_TWINKLE_STRENGTH, 55);
+            set_slider(hwnd, ID_TWINKLE_SPEED, 700);
+        }
+        _ => {}
+    }
+    update_value_labels(hwnd);
+}
+
+unsafe fn save(parent: HWND, state: &UiState) {
+    let mut cfg = config_file::load_or_create(&state.config_path).unwrap_or_default();
+    cfg.mode = if get_combo(parent, ID_MODE) == 1 { "flashlight".to_owned() } else { "xray".to_owned() };
+    cfg.shape = match get_combo(parent, ID_SHAPE) { 1 => "square".to_owned(), 2 => "diamond".to_owned(), 3 => "triangle".to_owned(), 4 => "star".to_owned(), _ => "circle".to_owned() };
+    cfg.inner_radius = get_slider(parent, ID_INNER);
+    cfg.outer_radius = get_slider(parent, ID_OUTER);
+    cfg.radius = get_slider(parent, ID_RADIUS);
+    cfg.idle_opacity = get_slider(parent, ID_IDLE_OPACITY).min(100);
+    cfg.max_opacity = get_slider(parent, ID_MAX_OPACITY).min(100);
+    cfg.fade = get_check(parent, ID_FADE);
+    cfg.fade_in_ms = get_slider(parent, ID_FADE_IN);
+    cfg.fade_out_ms = get_slider(parent, ID_FADE_OUT);
+    cfg.fade_fps = get_slider(parent, ID_FADE_FPS);
+    cfg.hide_after_idle_ms = get_slider(parent, ID_HIDE_IDLE);
+    cfg.hotkey = get_text(parent, ID_HOTKEY).trim().to_owned();
+    cfg.always_show_selected = get_check(parent, ID_ALWAYS_SELECTED);
+    cfg.twinkle = get_check(parent, ID_TWINKLE);
+    cfg.twinkle_strength = get_slider(parent, ID_TWINKLE_STRENGTH);
+    cfg.twinkle_speed_ms = get_slider(parent, ID_TWINKLE_SPEED);
+
+    // remember window position
+    let mut rc = RECT::default();
+    let _ = GetWindowRect(parent, &mut rc);
+    cfg.settings_window_x = rc.left;
+    cfg.settings_window_y = rc.top;
+
+    // normalize via core sanitization
+    let core = cfg.core();
+    cfg.mode = core.mode.as_str().to_owned();
+    cfg.radius = core.radius_px;
+    cfg.inner_radius = core.inner_radius_px;
+    cfg.outer_radius = core.outer_radius_px;
+    cfg.idle_opacity = core.idle_opacity_pct;
+    cfg.max_opacity = core.max_opacity_pct;
+    cfg.fade_in_ms = core.fade_in_ms;
+    cfg.fade_out_ms = core.fade_out_ms;
+    cfg.fade_fps = core.fade_fps;
+    cfg.hide_after_idle_ms = core.hide_after_idle_ms;
+    cfg.twinkle_strength = core.twinkle_strength_pct;
+    cfg.twinkle_speed_ms = core.twinkle_speed_ms;
+
+    let want_autostart = get_check(parent, ID_AUTOSTART);
+    let _ = crate::autostart::set(want_autostart);
+
+    if let Some(dir) = state.config_path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let content = toml::to_string_pretty(&cfg).unwrap_or_else(|_| config_file::DEFAULT_TOML.to_owned());
+    match std::fs::write(&state.config_path, content) {
+        Ok(()) => {
+            let _ = PostMessageW(Some(state.parent), WM_SETTINGS_SAVED, WPARAM(0), LPARAM(0));
+            // reflect sanitized values
+            set_slider(parent, ID_INNER, cfg.inner_radius as i32);
+            set_slider(parent, ID_OUTER, cfg.outer_radius as i32);
+            set_slider(parent, ID_RADIUS, cfg.radius as i32);
+            set_slider(parent, ID_IDLE_OPACITY, cfg.idle_opacity as i32);
+            set_slider(parent, ID_MAX_OPACITY, cfg.max_opacity as i32);
+            set_combo(parent, ID_SHAPE, match cfg.shape.as_str() { "square" => 1, "diamond" => 2, "triangle" => 3, "star" => 4, _ => 0 });
+            update_value_labels(parent);
+        }
+        Err(e) => {
+            let msg = to_wide(&format!("Could not save settings:\n{e}"));
+            let title = to_wide("IconXray");
+            let _ = windows::Win32::UI::WindowsAndMessaging::MessageBoxW(Some(parent), PCWSTR(msg.as_ptr()), PCWSTR(title.as_ptr()), windows::Win32::UI::WindowsAndMessaging::MB_OK | windows::Win32::UI::WindowsAndMessaging::MB_ICONERROR);
+        }
+    }
+}
+
+unsafe fn persist_window_pos(hwnd: HWND) {
+    // Save position on close too (best effort).
+    let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
+    if ptr.is_null() { return; }
+    let state = &*ptr;
+    if let Ok(mut cfg) = config_file::load_or_create(&state.config_path) {
+        let mut rc = RECT::default();
+        if GetWindowRect(hwnd, &mut rc).is_ok() {
+            cfg.settings_window_x = rc.left;
+            cfg.settings_window_y = rc.top;
+            if let Some(dir) = state.config_path.parent() { let _ = std::fs::create_dir_all(dir); }
+            if let Ok(content) = toml::to_string_pretty(&cfg) {
+                let _ = std::fs::write(&state.config_path, content);
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_CREATE => {
+            let cs = &*(lp.0 as *const CREATESTRUCTW);
+            let state = cs.lpCreateParams as *mut UiState;
+            SetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA, state as isize);
+            LRESULT(0)
+        }
+        WM_HSCROLL => {
+            update_value_labels(hwnd);
+            LRESULT(0)
+        }
+        WM_COMMAND => {
+            let id = (wp.0 & 0xffff) as i32;
+            let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
+            if !ptr.is_null() {
+                let state = &*ptr;
+                match id {
+                    ID_SAVE => { save(hwnd, state); }
+                    ID_CANCEL => { let _ = DestroyWindow(hwnd); }
+                    ID_OPEN_CONFIG => { let _ = crate::app::open_path(&state.config_path); }
+                    ID_OPEN_LOGS => { if let Some(dir) = flashlight_win::log::data_dir() { let _ = crate::app::open_path(&dir); } }
+                    ID_ABOUT => {
+                        let msg = to_wide("IconXray\n\nDesktop icon proximity reveal for Windows.\nBased on Desktop Flashlight by LeagueRaINi (MIT).\nModified and maintained by Desty.\nSource: https://github.com/DestyPwnsU/IconXray\n\nThis project is not affiliated with the original author.");
+                        let title = to_wide("About IconXray");
+                        let _ = windows::Win32::UI::WindowsAndMessaging::MessageBoxW(Some(hwnd), PCWSTR(msg.as_ptr()), PCWSTR(title.as_ptr()), windows::Win32::UI::WindowsAndMessaging::MB_OK);
+                    }
+                    ID_PRESET_XRAY | ID_PRESET_FLASHLIGHT | ID_PRESET_GHOST | ID_PRESET_TWINKLE => { apply_preset(hwnd, id); }
+                    _ => {}
+                }
+            }
+            LRESULT(0)
+        }
+        WM_CLOSE => { persist_window_pos(hwnd); let _ = DestroyWindow(hwnd); LRESULT(0) }
+        WM_DESTROY => {
+            let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
+            if !ptr.is_null() {
+                SetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA, 0);
+                drop(Box::from_raw(ptr));
+            }
+            UI_HWND.with(|c| *c.borrow_mut() = None);
+            LRESULT(0)
+        }
+        WM_NCDESTROY => LRESULT(0),
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}

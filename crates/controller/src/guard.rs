@@ -40,7 +40,7 @@ impl CrashLoopGuard {
         self.tripped
     }
 
-    /// The user re-enabled the flashlight: start counting from zero.
+    /// The user re-enabled IconXray: start counting from zero.
     pub fn reset(&mut self) {
         *self = Self::default();
     }

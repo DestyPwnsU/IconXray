@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 use windows::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW;
 use windows::core::{PCSTR, PCWSTR, s, w};
 
-/// Window property set on the ListView while a flashlight is attached.
-pub const ATTACHED_PROP: PCWSTR = w!("DesktopFlashlight.Attached");
+/// Window property set on the ListView while IconXray is attached.
+pub const ATTACHED_PROP: PCWSTR = w!("IconXray.Attached");
 /// Export name of the `WH_GETMESSAGE` hook procedure in `flashlight_hook.dll`.
 pub const HOOK_PROC_NAME: PCSTR = s!("flashlight_getmsg_proc");
 /// `uIdSubclass` used for both subclasses.
@@ -29,9 +29,9 @@ static IDS: LazyLock<Option<Messages>> = LazyLock::new(|| {
     // SAFETY: the arguments are static NUL-terminated strings.
     let (attach, detach, reload) = unsafe {
         (
-            RegisterWindowMessageW(w!("DesktopFlashlight.Attach.v1")),
-            RegisterWindowMessageW(w!("DesktopFlashlight.Detach.v1")),
-            RegisterWindowMessageW(w!("DesktopFlashlight.Reload.v1")),
+            RegisterWindowMessageW(w!("IconXray.Attach.v1")),
+            RegisterWindowMessageW(w!("IconXray.Detach.v1")),
+            RegisterWindowMessageW(w!("IconXray.Reload.v1")),
         )
     };
     (attach != 0 && detach != 0 && reload != 0).then_some(Messages { attach, detach, reload })

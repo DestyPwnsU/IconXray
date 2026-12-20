@@ -37,6 +37,7 @@ use crate::tray::{self, MenuItem, Tray};
 
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_CONFIG_CHANGED: u32 = WM_APP + 2;
+const WM_SETTINGS_SAVED: u32 = WM_APP + 40;
 const WM_HOTKEY_TOGGLE: u32 = WM_APP + 3;
 /// `NIN_KEYSELECT` (`NIN_SELECT | NINF_KEY`): the tray icon was activated with the keyboard.
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
@@ -59,8 +60,8 @@ const MENU_LOGS: u32 = 3;
 const MENU_AUTOSTART: u32 = 4;
 const MENU_EXIT: u32 = 5;
 
-const TITLE: &str = "Desktop Flashlight";
-const CLASS_NAME: PCWSTR = w!("DesktopFlashlight.Controller");
+const TITLE: &str = "IconXray";
+const CLASS_NAME: PCWSTR = w!("IconXray.Controller");
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -207,6 +208,9 @@ impl App {
                 // SAFETY: our own window; restarting the timer debounces bursts of change events.
                 unsafe { SetTimer(Some(self.hwnd), TIMER_RELOAD, RELOAD_DEBOUNCE_MS, None) };
             }
+            WM_SETTINGS_SAVED => {
+                unsafe { SetTimer(Some(self.hwnd), TIMER_RELOAD, RELOAD_DEBOUNCE_MS, None) };
+            }
             WM_HOTKEY_TOGGLE => self.set_enabled(!self.enabled),
             WM_TIMER => match wp.0 {
                 TIMER_HEALTH => self.health_check(),
@@ -230,7 +234,7 @@ impl App {
     fn on_menu(&mut self, id: u32) {
         match id {
             MENU_ENABLED => self.set_enabled(!self.enabled),
-            MENU_SETTINGS => open_file(&self.config_path),
+            MENU_SETTINGS => self.open_settings(),
             MENU_LOGS => open_logs(),
             MENU_AUTOSTART => {
                 let on = !autostart::is_enabled();
@@ -324,7 +328,7 @@ impl App {
                 self.explorer_restarted();
             }
             Some(inj) if !inj.is_attached() => {
-                warn!("The flashlight in Explorer detached itself; attaching again");
+                warn!("The IconXray hook in Explorer detached itself; attaching again");
                 self.injection = None;
                 if let Attach::NotReady = self.try_attach() {
                     self.start_attach_retries();
@@ -363,7 +367,7 @@ impl App {
             self.tray.notify(
                 TITLE,
                 &format!(
-                    "Explorer restarted 3 times right after Desktop Flashlight attached, so it turned itself off. \
+                    "Explorer restarted 3 times right after IconXray attached, so it turned itself off. \
                      Click to open the logs ({log}). Re-enable from the tray menu."
                 ),
             );
@@ -393,6 +397,10 @@ impl App {
     }
 
     // ---- settings -----------------------------------------------------------------------------------------
+
+    fn open_settings(&self) {
+        crate::settings_ui::show(self.hwnd, self.config_path.clone(), &self.file, autostart::is_enabled());
+    }
 
     fn reload(&mut self) {
         let parsed = std::fs::read_to_string(&self.config_path)
@@ -459,7 +467,7 @@ impl App {
     }
 
     /// The settings for the hook. `enabled` is the runtime state (tray, hotkey, guard), not the file's value: the
-    /// flashlight only attaches while enabled, so an attached hook must never be told it is disabled.
+    /// IconXray only attaches while enabled, so an attached hook must never be told it is disabled.
     fn shared_config(&self) -> SharedConfig {
         let config = Config {
             enabled: self.enabled,
@@ -521,7 +529,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 },
                 MenuItem::Item {
                     id: MENU_SETTINGS,
-                    text: "Open settings",
+                    text: "Settings...",
                     checked: false,
                 },
                 MenuItem::Item {
@@ -569,7 +577,7 @@ fn create_window() -> Result<HWND> {
         CreateWindowExW(
             WS_EX_TOOLWINDOW,
             CLASS_NAME,
-            w!("Desktop Flashlight"),
+            w!("IconXray"),
             WINDOW_STYLE(0),
             0,
             0,
@@ -588,7 +596,7 @@ fn create_window() -> Result<HWND> {
 pub fn single_instance() -> Result<Option<Owned<HANDLE>>> {
     // SAFETY: named mutex in the session namespace; the handle is owned below.
     unsafe {
-        let handle = CreateMutexW(None, false, w!("Local\\DesktopFlashlight.Controller.v1")).context("CreateMutexW")?;
+        let handle = CreateMutexW(None, false, w!("Local\\IconXray.Controller.v1")).context("CreateMutexW")?;
         let already_running = GetLastError() == ERROR_ALREADY_EXISTS;
         let handle = Owned::new(handle);
         Ok((!already_running).then_some(handle))
@@ -622,6 +630,7 @@ fn post(hwnd: isize, msg: u32) {
 }
 
 /// Opens a file or folder with its default handler; files fall back to Notepad if no handler is registered.
+pub fn open_path(path: &Path) { open_file(path); }
 fn open_file(path: &Path) {
     let target = to_wide(&path.to_string_lossy());
     // SAFETY: NUL-terminated strings that outlive the calls.

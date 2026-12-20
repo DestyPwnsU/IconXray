@@ -1,4 +1,4 @@
-//! `flashlight.exe` is a GUI-subsystem program (no console window when started from Explorer or at logon).
+//! IconXray is a GUI-subsystem program (no console window when started from Explorer or at logon).
 //! When started from a terminal, it attaches to that terminal so `--help`, `inspect` and log output show up there.
 
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};

@@ -13,13 +13,76 @@ pub const MAX_FADE_FPS: u32 = 100;
 pub const BASE_DPI: u32 = 96;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RevealMode {
+    /// Single-radius reveal: inside radius = revealed, outside = idle opacity.
+    Flashlight,
+    /// Two-radius reveal: inner = fully revealed, outer = idle opacity, between = gradient.
+    Xray,
+}
+
+impl RevealMode {
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "flashlight" | "flash" | "classic" => Self::Flashlight,
+            _ => Self::Xray,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Flashlight => "flashlight",
+            Self::Xray => "xray",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RevealShape {
+    Circle,
+    Square,
+    Diamond,
+    Triangle,
+    Star,
+}
+
+impl RevealShape {
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "square" | "box" => Self::Square,
+            "diamond" => Self::Diamond,
+            "triangle" => Self::Triangle,
+            "star" => Self::Star,
+            _ => Self::Circle,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Circle => "circle",
+            Self::Square => "square",
+            Self::Diamond => "diamond",
+            Self::Triangle => "triangle",
+            Self::Star => "star",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     /// When false every icon is drawn normally.
     pub enabled: bool,
-    /// Icons whose bounds come within this distance of the cursor are drawn.
+    /// Reveal mode.
+    pub mode: RevealMode,
+    /// Reveal shape around the cursor.
+    pub shape: RevealShape,
+    /// Flashlight radius (logical px). Also used as legacy/fallback radius.
     pub radius_px: u32,
-    /// Opacity of icons outside the radius, 0–100 %.
+    /// X-Ray inner radius (logical px): fully revealed at or inside this distance.
+    pub inner_radius_px: u32,
+    /// X-Ray outer radius (logical px): idle opacity at or beyond this distance.
+    pub outer_radius_px: u32,
+    /// Opacity of icons at rest/outside reveal, 0-100 %. 0 = fully transparent.
     pub idle_opacity_pct: u32,
+    /// Maximum opacity when revealed/forced, 0-100 %. 100 = fully opaque.
+    pub max_opacity_pct: u32,
     /// Fade between states instead of switching hard.
     pub fade: bool,
     pub fade_in_ms: u32,
@@ -30,20 +93,34 @@ pub struct Config {
     pub hide_after_idle_ms: u32,
     /// Selected icons are always drawn.
     pub always_show_selected: bool,
+    /// Gentle opacity sparkle while icons are revealed.
+    pub twinkle: bool,
+    /// Twinkle amount (0-100). Higher = more visible pulse.
+    pub twinkle_strength_pct: u32,
+    /// Twinkle speed in ms for a full cycle (lower = faster). Clamped.
+    pub twinkle_speed_ms: u32,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
             enabled: true,
+            mode: RevealMode::Flashlight, // original/default preset
+            shape: RevealShape::Circle,
             radius_px: 160,
+            inner_radius_px: 20,
+            outer_radius_px: 240,
             idle_opacity_pct: 0,
+            max_opacity_pct: 100,
             fade: true,
             fade_in_ms: 120,
             fade_out_ms: 400,
             fade_fps: 60,
             hide_after_idle_ms: 1500,
             always_show_selected: true,
+            twinkle: false,
+            twinkle_strength_pct: 25,
+            twinkle_speed_ms: 1400,
         }
     }
 }
@@ -51,13 +128,20 @@ impl Default for Config {
 impl Config {
     /// Clamps every field into its accepted range.
     pub fn sanitized(self) -> Self {
+        let inner = self.inner_radius_px.min(MAX_RADIUS_PX);
+        let outer = self.outer_radius_px.min(MAX_RADIUS_PX).max(inner);
         Self {
             radius_px: self.radius_px.min(MAX_RADIUS_PX),
+            inner_radius_px: inner,
+            outer_radius_px: outer,
             idle_opacity_pct: self.idle_opacity_pct.min(100),
+            max_opacity_pct: self.max_opacity_pct.min(100).max(self.idle_opacity_pct.min(100)),
             fade_in_ms: self.fade_in_ms.min(MAX_DURATION_MS),
             fade_out_ms: self.fade_out_ms.min(MAX_DURATION_MS),
             fade_fps: self.fade_fps.clamp(MIN_FADE_FPS, MAX_FADE_FPS),
             hide_after_idle_ms: self.hide_after_idle_ms.min(MAX_DURATION_MS),
+            twinkle_strength_pct: self.twinkle_strength_pct.min(100),
+            twinkle_speed_ms: self.twinkle_speed_ms.clamp(200, 10_000),
             ..self
         }
     }
@@ -67,12 +151,24 @@ impl Config {
         1000 / self.fade_fps.clamp(MIN_FADE_FPS, MAX_FADE_FPS)
     }
 
-    /// `radius_px` (logical pixels) in physical pixels on a monitor with `dpi` (96 = 100 % scaling). An unknown
-    /// DPI of 0 counts as 96.
-    pub fn radius_for_dpi(&self, dpi: u32) -> u32 {
+    /// Scale a logical-pixel radius to physical pixels for `dpi` (96 = 100 % scaling).
+    pub fn scale_radius_px(radius_px: u32, dpi: u32) -> u32 {
         let dpi = if dpi == 0 { BASE_DPI } else { dpi };
-        let scaled = (u64::from(self.radius_px) * u64::from(dpi) + u64::from(BASE_DPI / 2)) / u64::from(BASE_DPI);
+        let scaled = (u64::from(radius_px) * u64::from(dpi) + u64::from(BASE_DPI / 2)) / u64::from(BASE_DPI);
         u32::try_from(scaled).unwrap_or(u32::MAX)
+    }
+
+    /// `radius_px` (logical pixels) in physical pixels on a monitor with `dpi`.
+    pub fn radius_for_dpi(&self, dpi: u32) -> u32 {
+        Self::scale_radius_px(self.radius_px, dpi)
+    }
+
+    pub fn inner_radius_for_dpi(&self, dpi: u32) -> u32 {
+        Self::scale_radius_px(self.inner_radius_px, dpi)
+    }
+
+    pub fn outer_radius_for_dpi(&self, dpi: u32) -> u32 {
+        Self::scale_radius_px(self.outer_radius_px, dpi)
     }
 }
 
@@ -85,25 +181,27 @@ mod tests {
         let c = Config {
             radius_px: u32::MAX,
             idle_opacity_pct: 250,
+            max_opacity_pct: 250,
             fade_in_ms: u32::MAX,
             fade_out_ms: 70_000,
             hide_after_idle_ms: u32::MAX,
+            inner_radius_px: 500,
+            outer_radius_px: 100,
             ..Config::default()
         }
         .sanitized();
         assert_eq!(c.radius_px, MAX_RADIUS_PX);
         assert_eq!(c.idle_opacity_pct, 100);
+        assert_eq!(c.max_opacity_pct, 100);
         assert_eq!(c.fade_in_ms, MAX_DURATION_MS);
         assert_eq!(c.fade_out_ms, MAX_DURATION_MS);
         assert_eq!(c.hide_after_idle_ms, MAX_DURATION_MS);
+        assert!(c.outer_radius_px >= c.inner_radius_px);
     }
 
     #[test]
     fn fade_fps_is_clamped_and_converted_to_a_timer_interval() {
-        let at = |fade_fps| Config {
-            fade_fps,
-            ..Config::default()
-        };
+        let at = |fade_fps| Config { fade_fps, ..Config::default() };
         assert_eq!(at(60).frame_ms(), 16);
         assert_eq!(at(30).frame_ms(), 33);
         assert_eq!(at(0).sanitized().fade_fps, MIN_FADE_FPS);
@@ -119,10 +217,7 @@ mod tests {
         assert_eq!(c.radius_for_dpi(144), 240, "150 %");
         assert_eq!(c.radius_for_dpi(192), 320, "200 %");
         assert_eq!(c.radius_for_dpi(0), 160, "unknown DPI counts as 100 %");
-        let huge = Config {
-            radius_px: u32::MAX,
-            ..c
-        };
+        let huge = Config { radius_px: u32::MAX, ..c };
         assert_eq!(huge.radius_for_dpi(480), u32::MAX, "saturates instead of overflowing");
     }
 

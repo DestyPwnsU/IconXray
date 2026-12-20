@@ -1,4 +1,4 @@
-//! The flashlight session: subclasses a ListView and its parent and decides, item by item, whether it is drawn.
+//! The IconXray session: subclasses a ListView and its parent and decides, item by item, whether it is drawn.
 //!
 //! Used unchanged by the hook DLL (inside Explorer) and by the playground (own ListView), so the playground exercises
 //! exactly the code Explorer runs.
@@ -88,6 +88,8 @@ struct Session {
     needs_refresh: bool,
     /// `config.radius_px` scaled to the DPI of the monitor under the cursor (physical pixels).
     radius_px: u32,
+    inner_radius_px: u32,
+    outer_radius_px: u32,
     /// Controller process (SYNCHRONIZE); when it exits, the watchdog detaches.
     controller: Option<Owned<HANDLE>>,
 }
@@ -99,6 +101,8 @@ impl Session {
             config: self.config,
             dragging: self.dragging,
             radius_px: self.radius_px,
+            inner_radius_px: self.inner_radius_px,
+            outer_radius_px: self.outer_radius_px,
         }
     }
 
@@ -108,6 +112,10 @@ impl Session {
     }
 
     fn is_idle_now(&self) -> bool {
+        // Twinkle should animate while cursor is resting near icons; don't force idle-hide in that case.
+        if self.config.twinkle && self.cursor.is_some() {
+            return false;
+        }
         self.cursor.is_some() && is_idle(&self.config, self.ms_since_last_move())
     }
 
@@ -127,6 +135,9 @@ impl Session {
             Some(self.config.frame_ms())
         } else if self.dragging {
             Some(DRAG_POLL_MS)
+        } else if self.config.twinkle && self.cursor.is_some() && !self.idle_applied {
+            // Gentle periodic refresh so twinkle animates while revealed.
+            Some(self.config.frame_ms().max(50))
         } else {
             self.idle_countdown_ms()
         }
@@ -173,13 +184,13 @@ pub enum AttachError {
 impl std::fmt::Display for AttachError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Disabled => write!(f, "flashlight disabled after an earlier panic"),
+            Self::Disabled => write!(f, "IconXray disabled after an earlier panic"),
             Self::AlreadyAttached => write!(f, "this thread already has an attached ListView"),
             Self::MessagesUnavailable => write!(f, "RegisterWindowMessageW failed"),
             Self::NotListView(c) => write!(f, "window class is {c:?}, not SysListView32"),
             Self::NoParent => write!(f, "ListView has no parent"),
             Self::UnexpectedParent(c) => write!(f, "parent class is {c:?}"),
-            Self::PropertyPresent => write!(f, "ListView already carries the DesktopFlashlight.Attached property"),
+            Self::PropertyPresent => write!(f, "ListView already carries the IconXray.Attached property"),
             Self::Subclass(which) => write!(f, "SetWindowSubclass failed on the {which}"),
             Self::SetProperty => write!(f, "SetPropW failed"),
             Self::Timer => write!(f, "SetTimer for the watchdog failed"),
@@ -200,10 +211,10 @@ pub fn is_attached() -> bool {
         .unwrap_or(false)
 }
 
-/// Stops all flashlight behaviour after a caught panic and redraws every icon.
+/// Stops all IconXray behaviour after a caught panic and redraws every icon.
 pub fn disable(context: &str) {
     if !DISABLED.swap(true, Ordering::SeqCst) {
-        dlog!("panic in {context}: flashlight disabled, every icon is drawn normally until this DLL is reloaded");
+        dlog!("panic in {context}: IconXray disabled, every icon is drawn normally until this DLL is reloaded");
     }
     let lv = SESSION
         .try_with(|cell| cell.try_borrow().ok().and_then(|s| s.as_ref().map(|s| s.listview)))
@@ -263,10 +274,11 @@ pub fn attach(lv: HWND, opts: AttachOptions) -> Result<(), AttachError> {
 
     let watchdog = opts.controller.is_some();
     SESSION.with(|cell| {
+        let config = opts.config.sanitized();
         *cell.borrow_mut() = Some(Session {
             listview: lv,
             parent,
-            config: opts.config.sanitized(),
+            config,
             cursor: None,
             last_move: None,
             idle_applied: false,
@@ -279,7 +291,9 @@ pub fn attach(lv: HWND, opts: AttachOptions) -> Result<(), AttachError> {
             snapshot: Snapshot::default(),
             pending_blend: None,
             needs_refresh: false,
-            radius_px: opts.config.sanitized().radius_px,
+            radius_px: config.radius_px,
+            inner_radius_px: config.inner_radius_px,
+            outer_radius_px: config.outer_radius_px,
             controller: opts.controller,
         });
     });
@@ -665,18 +679,24 @@ fn on_anim_timer(lv: HWND) {
     // only if something still needs it, so Explorer is not woken while the mouse is still.
     // SAFETY: same-thread window; the timer is ours.
     let _ = unsafe { KillTimer(Some(lv), ANIM_TIMER_ID) };
-    let Some((dragging, idle_changed, needs_refresh)) = with_session(|s| {
+    let Some((dragging, idle_changed, needs_refresh, twinkle_active)) = with_session(|s| {
         s.timer_ms = None;
-        (s.dragging, s.is_idle_now() != s.idle_applied, s.needs_refresh)
+        let twinkle_active = s.config.twinkle && s.cursor.is_some() && !s.idle_applied && !s.dragging;
+        (s.dragging, s.is_idle_now() != s.idle_applied, s.needs_refresh, twinkle_active)
     }) else {
         return;
     };
     if dragging && !mouse_buttons_down() {
         end_drag(lv);
-    } else if idle_changed || needs_refresh {
+    } else if idle_changed || needs_refresh || twinkle_active {
+        // Twinkle updates targets over time, so recompute while active.
         refresh(lv, false, false);
     }
     step_fades(lv);
+    // Keep twinkle animating.
+    if twinkle_active {
+        with_session(|s| { s.needs_refresh = true; });
+    }
     schedule(lv, true);
 }
 
@@ -730,9 +750,12 @@ fn refresh(lv: HWND, mut full: bool, instant: bool) {
     if instant {
         params.fade = false;
     }
-    // `radius` is in logical pixels; Explorer's coordinates are physical, so scale by the monitor under the cursor.
+    // radii are in logical pixels; Explorer's coordinates are physical, so scale by the monitor under the cursor.
     if let Some(c) = cursor {
-        handler.radius_px = handler.config.radius_for_dpi(dpi::dpi_at(lv, c));
+        let dpi = dpi::dpi_at(lv, c);
+        handler.radius_px = handler.config.radius_for_dpi(dpi);
+        handler.inner_radius_px = handler.config.inner_radius_for_dpi(dpi);
+        handler.outer_radius_px = handler.config.outer_radius_for_dpi(dpi);
     }
     let count = listview::item_count(lv);
     if fader.len() != count {
@@ -755,6 +778,8 @@ fn refresh(lv: HWND, mut full: bool, instant: bool) {
     with_session(|s| {
         s.fader = fader;
         s.radius_px = handler.radius_px;
+        s.inner_radius_px = handler.inner_radius_px;
+        s.outer_radius_px = handler.outer_radius_px;
         if animating && s.last_step.is_none() {
             s.last_step = Some(Instant::now());
         }

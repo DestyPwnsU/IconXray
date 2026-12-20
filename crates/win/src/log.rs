@@ -1,7 +1,7 @@
 //! Lifecycle logging for code that runs inside Explorer.
 //!
 //! Every line goes to `OutputDebugStringW` (visible in DebugView). When file logging is on, it is also appended to
-//! `%LOCALAPPDATA%\DesktopFlashlight\hook.log`. Only rare events (attach, detach, errors) are logged, never per-frame
+//! `%LOCALAPPDATA%\IconXray\hook.log`. Only rare events (attach, detach, errors) are logged, never per-frame
 //! work, so the file write stays off Explorer's hot path.
 
 use std::fs::OpenOptions;
@@ -22,12 +22,12 @@ pub fn enable_file_log(on: bool) {
     FILE_LOG.store(on, Ordering::Relaxed);
 }
 
-/// `%LOCALAPPDATA%\DesktopFlashlight`.
+/// `%LOCALAPPDATA%\IconXray` (falls back/legacy not auto-migrated for logs).
 pub fn data_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("DesktopFlashlight"))
+    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("IconXray"))
 }
 
-/// `%LOCALAPPDATA%\DesktopFlashlight\hook.log`.
+/// `%LOCALAPPDATA%\IconXray\hook.log`.
 pub fn hook_log_path() -> Option<PathBuf> {
     data_dir().map(|d| d.join("hook.log"))
 }
@@ -37,7 +37,7 @@ pub fn log(message: &str) {
     // SAFETY: GetLocalTime has no preconditions.
     let t = unsafe { GetLocalTime() };
     let line = format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03} [flashlight pid {}] {message}\n",
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03} [iconxray pid {}] {message}\n",
         t.wYear,
         t.wMonth,
         t.wDay,

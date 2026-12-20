@@ -2,7 +2,7 @@
 
 # IconXray
 
-IconXray is a Windows desktop utility that keeps real desktop icons hidden until your cursor approaches, then reveals them smoothly (flashlight/X-Ray style). It is made for people who want a clean desktop (especially on OLED) without losing normal desktop icon behavior.
+IconXray is a Windows desktop utility that keeps real desktop icons hidden until your cursor approaches, then reveals them smoothly. It?s for people who want a clean desktop (especially on OLED) without losing normal desktop icon behavior.
 
 > **Independent spinoff (MIT):** IconXray is based on [Desktop Flashlight](https://github.com/LeagueRaINi/desktop-flashlight) by [LeagueRaINi](https://github.com/LeagueRaINi).  
 > Original project and core concept: Desktop Flashlight (MIT). IconXray is an independent rebrand/spinoff with its own changes and direction.  
@@ -10,15 +10,29 @@ IconXray is a Windows desktop utility that keeps real desktop icons hidden until
 
 ## What it does
 
-- Hides desktop icons when you?re not using them, reveals icons near the mouse cursor.
+- Reveals real desktop icons near your cursor (X-Ray gradient or classic flashlight radius).
 - Smooth fade behavior (configurable). Real desktop behavior stays intact: double-click, right-click, rename, drag/drop, selection, Win+D.
-- No overlay window and no constant polling; work happens on desktop mouse/fade events.
-- Tray app controls: enable/disable, open settings, open log folder, start with Windows, exit.
+- Tray app controls: enable/disable, settings, open logs, start with Windows, exit.
 - Fails safe: **Exit** restores icons immediately.
+
+## Settings (UI)
+
+The tray menu includes **Settings...** (no manual config editing required).
+
+Current controls/presets include:
+- Presets: **X-Ray**, **Flashlight** (original feel), **Ghost Mode**, **Twinkle Xmas**
+- Reveal shapes: circle, square, diamond, triangle, star
+- Opacity controls: rest visibility (min) and reveal visibility (max)
+- Fade animation controls (speed/timing/FPS)
+- Hide-after-idle option
+- Hotkey, Start with Windows
+- Gentle twinkle option (per-icon sparkle while revealed)
+
+Settings window position is remembered.
 
 ## Status
 
-Early spinoff baseline (Windows 10/11 x64). Built from the Desktop Flashlight MIT codebase and being reworked into IconXray.
+Windows 10/11 x64. Early beta (source-first). Built from the Desktop Flashlight MIT codebase and actively being reworked.
 
 ## Quick start (source build)
 
@@ -29,19 +43,23 @@ cargo build --release -p flashlight-hook
 
 Run `target\release\flashlight.exe` (keep `flashlight_hook.dll` in the same folder).
 
-## Safety / recovery
+## Config
 
-This tool works by hooking Explorer's desktop icon ListView (inside Explorer). That is inherently invasive.
+Settings are saved to `%APPDATA%\IconXray\config.toml`.  
+Legacy Desktop Flashlight config is migrated when found (the original file is kept).
+
+## Known limits
+
+- Reveal currently triggers when the cursor is over the desktop background (not when hovering over foreground app windows). This is a current design/implementation limitation being evaluated.
+- This tool hooks Explorer?s desktop icon ListView (inside Explorer). That is inherently invasive.
+
+## Safety / recovery
 
 - **Exit the tray app** to detach and restore icons.
 - **If icons ever stay hidden/stuck:** restart Windows Explorer (Task Manager -> Windows Explorer -> Restart), or run:
   - `taskkill /f /im explorer.exe && start explorer.exe`
 - Unsigned hook DLLs/executables may trigger antivirus/SmartScreen warnings. Build from source if you want to inspect what you run.
 - Use at your own risk; test carefully.
-
-## Settings
-
-Settings are currently stored in a TOML config file (Desktop Flashlight-compatible for now). A proper IconXray settings UI is planned.
 
 ## Attribution & license
 
