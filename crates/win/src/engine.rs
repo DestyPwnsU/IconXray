@@ -16,7 +16,7 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use flashlight_core::draw::{OPAQUE, is_idle};
+use flashlight_core::draw::{OPAQUE, active_alpha, is_idle, pct_to_alpha};
 use flashlight_core::fade::{FadeParams, Fader};
 use flashlight_core::{Config, Point, Rect};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, WAIT_OBJECT_0, WPARAM};
@@ -50,6 +50,10 @@ const DRAG_POLL_MS: u32 = 50;
 
 /// Poll interval for the cursor position while `reveal_over_windows` is on and nothing is animating.
 const GLOBAL_POLL_MS: u32 = 33;
+
+/// Shortest fade-out used for the first moments after attaching, so icons ease away instead of vanishing in one
+/// frame. Longer configured `fade_out_ms` values still apply.
+const ATTACH_FADE_OUT_MS: u32 = 1200;
 
 /// Set after a caught panic. Process-wide and permanent for this DLL instance.
 static DISABLED: AtomicBool = AtomicBool::new(false);
@@ -89,6 +93,11 @@ struct Session {
     /// Selection, rename or item changes arrived; targets are recomputed on the next animation tick, coalescing
     /// bursts such as Ctrl+A.
     needs_refresh: bool,
+    /// Deadline of the calm fade-out after attach. Cosmetic only: any user interaction ends it, and targets always
+    /// follow the normal reveal rules.
+    intro_until: Option<Instant>,
+    /// Deadline of the optional brief show after the desktop gains focus (for example Win+D). Off when `None`.
+    peek_until: Option<Instant>,
     /// `config.radius_px` scaled to the DPI of the monitor under the cursor (physical pixels).
     radius_px: u32,
     inner_radius_px: u32,
@@ -122,6 +131,11 @@ impl Session {
         self.cursor.is_some() && is_idle(&self.config, self.ms_since_last_move())
     }
 
+    /// True while the optional brief show after Win+D is running.
+    fn is_peek_now(&self) -> bool {
+        self.peek_until.is_some_and(|until| Instant::now() < until)
+    }
+
     /// Milliseconds until the resting cursor turns idle, if that countdown is running.
     fn idle_countdown_ms(&self) -> Option<u32> {
         let hide = u64::from(self.config.hide_after_idle_ms);
@@ -136,6 +150,10 @@ impl Session {
     fn wanted_timer_ms(&self) -> Option<u32> {
         if self.needs_refresh || self.fader.is_animating() {
             Some(self.config.frame_ms())
+        } else if let Some(until) = self.peek_until {
+            // Wake up when the brief show ends, so icons fade back without waiting for the mouse.
+            let remaining = until.saturating_duration_since(Instant::now()).as_millis();
+            Some((remaining.min(1000) as u32).max(10))
         } else if self.dragging {
             Some(DRAG_POLL_MS)
         } else if self.config.twinkle && self.cursor.is_some() && !self.idle_applied {
@@ -298,6 +316,8 @@ pub fn attach(lv: HWND, opts: AttachOptions) -> Result<(), AttachError> {
             snapshot: Snapshot::default(),
             pending_blend: None,
             needs_refresh: false,
+            intro_until: Some(Instant::now() + Duration::from_millis(ATTACH_FADE_OUT_MS.into())),
+            peek_until: None,
             radius_px: config.radius_px,
             inner_radius_px: config.inner_radius_px,
             outer_radius_px: config.outer_radius_px,
@@ -327,6 +347,9 @@ pub fn attach(lv: HWND, opts: AttachOptions) -> Result<(), AttachError> {
         }
     }
 
+    // Start every icon fully drawn so the first refresh fades to rest visibility instead of snapping.
+    let count = listview::item_count(lv);
+    with_session(|s| s.fader.prime(count));
     sync_cursor(lv);
     refresh(lv, true, false);
     dlog!(
@@ -491,8 +514,13 @@ fn listview_inner(lv: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Action {
     match msg {
         WM_MOUSEMOVE => on_mouse_move(lv, lp),
         WM_MOUSELEAVE => on_mouse_leave(lv),
-        // Activation moved to or from the desktop: selected icons are only forced visible while it is active.
-        WM_SETFOCUS | WM_KILLFOCUS => request_refresh(lv),
+        // Activation moved to or from the desktop. Gaining focus is also how Win+D announces itself, so the
+        // optional brief show starts there; losing focus ends it and recomputes targets.
+        WM_SETFOCUS => on_desktop_focus(lv),
+        WM_KILLFOCUS => {
+            with_session(|s| s.peek_until = None);
+            request_refresh(lv);
+        }
         WM_TIMER if wp.0 == ANIM_TIMER_ID => {
             on_anim_timer(lv);
             return Action::Handled(LRESULT(0));
@@ -627,6 +655,10 @@ fn on_mouse_move(lv: HWND, lp: LPARAM) {
         if moved {
             s.cursor = Some(p);
             s.last_move = Some(Instant::now());
+            // The user is active: the calm attach fade gives way to normal timing at once, and the brief show
+            // after Win+D ends early.
+            s.intro_until = None;
+            s.peek_until = None;
         }
         let frame = Duration::from_millis(s.config.frame_ms().into());
         let refresh_now = moved && s.last_refresh.is_none_or(|t| t.elapsed() >= frame);
@@ -650,6 +682,8 @@ fn on_mouse_move(lv: HWND, lp: LPARAM) {
 fn on_mouse_leave(lv: HWND) {
     let keep_cursor = with_session(|s| {
         s.tracking_leave = false;
+        s.intro_until = None;
+        s.peek_until = None;
         if s.config.reveal_over_windows {
             // The cursor left the desktop surface (onto a window or the taskbar). Keep tracking it with the
             // global cursor timer instead of treating it as gone.
@@ -665,8 +699,31 @@ fn on_mouse_leave(lv: HWND) {
     }
 }
 
+/// The desktop gained focus. Win+D focuses the desktop with no mouse button held; a plain click on the desktop
+/// background also focuses it, but only with the button down, so clicks never start the brief show.
+fn on_desktop_focus(lv: HWND) {
+    let start = with_session(|s| {
+        if s.config.peek_after_show_desktop && !mouse_buttons_down() {
+            s.peek_until = Some(Instant::now() + Duration::from_millis(s.config.peek_ms.into()));
+            true
+        } else {
+            false
+        }
+    })
+    .unwrap_or(false);
+    if start {
+        refresh(lv, false, false);
+    } else {
+        request_refresh(lv);
+    }
+}
+
 fn on_begin_drag(lv: HWND) {
-    with_session(|s| s.dragging = true);
+    with_session(|s| {
+        s.dragging = true;
+        s.intro_until = None;
+        s.peek_until = None;
+    });
     // Draw every icon at once, before Explorer enters its drag loop, so drop targets are visible.
     refresh(lv, true, true);
     // SAFETY: same-thread window.
@@ -697,22 +754,27 @@ fn on_anim_timer(lv: HWND) {
     // SAFETY: same-thread window; the timer is ours.
     let _ = unsafe { KillTimer(Some(lv), ANIM_TIMER_ID) };
     let cursor_moved = poll_global_cursor(lv);
-    let Some((dragging, idle_changed, needs_refresh, twinkle_active)) = with_session(|s| {
+    let Some((dragging, idle_changed, needs_refresh, twinkle_active, peek_ended)) = with_session(|s| {
         s.timer_ms = None;
         let twinkle_active = s.config.twinkle && s.cursor.is_some() && !s.idle_applied && !s.dragging;
+        let peek_ended = s.peek_until.is_some_and(|until| Instant::now() >= until);
+        if peek_ended {
+            s.peek_until = None;
+        }
         (
             s.dragging,
             s.is_idle_now() != s.idle_applied,
             s.needs_refresh,
             twinkle_active,
+            peek_ended,
         )
     }) else {
         return;
     };
     if dragging && !mouse_buttons_down() {
         end_drag(lv);
-    } else if idle_changed || needs_refresh || twinkle_active || cursor_moved {
-        // Twinkle updates targets over time, so recompute while active.
+    } else if idle_changed || needs_refresh || twinkle_active || cursor_moved || peek_ended {
+        // Twinkle and the Win+D brief show update targets over time, so recompute while active.
         refresh(lv, false, false);
     }
     step_fades(lv);
@@ -745,7 +807,11 @@ fn on_reload(lv: HWND) {
         .and_then(|shared| shared.config().map_err(|e| e.to_string()));
     match config {
         Ok(config) => {
-            with_session(|s| s.config = config);
+            with_session(|s| {
+                s.config = config;
+                s.intro_until = None;
+                s.peek_until = None;
+            });
             // Re-read the cursor under the new rules (e.g. global tracking switched on or off).
             sync_cursor(lv);
             refresh(lv, true, false);
@@ -760,16 +826,23 @@ fn on_reload(lv: HWND) {
 /// Recomputes every item's target alpha. Items whose drawn alpha changes at once are invalidated (everything if
 /// `full`); fades are left to the animation timer. `instant` skips fading for this update.
 fn refresh(lv: HWND, mut full: bool, instant: bool) {
-    let Some((mut handler, cursor, idle, mut params, mut fader)) = with_session(|s| {
+    let Some((mut handler, cursor, idle, mut params, mut fader, peek_alpha)) = with_session(|s| {
         s.needs_refresh = false;
         s.last_refresh = Some(Instant::now());
         s.idle_applied = s.is_idle_now();
+        // The brief Win+D show never exceeds the user's reveal visibility cap.
+        let peek_alpha = if s.is_peek_now() {
+            pct_to_alpha(s.config.peek_opacity_pct).min(active_alpha(&s.config))
+        } else {
+            0
+        };
         (
             s.handler(),
             s.cursor,
             s.idle_applied,
             FadeParams::from(&s.config),
             std::mem::take(&mut s.fader),
+            peek_alpha,
         )
     }) else {
         return;
@@ -793,7 +866,11 @@ fn refresh(lv: HWND, mut full: bool, instant: bool) {
     let frame = handler.frame();
     for item in 0..count {
         let rect = listview::item_rect(lv, item);
-        let target = rect.map_or(OPAQUE, |r| handler.target_for(item, r, cursor, idle, frame));
+        // The brief Win+D show only raises targets: forced-visible and already lit icons keep their level, and
+        // normal reveal rules return the moment it ends.
+        let target = rect.map_or(OPAQUE, |r| {
+            handler.target_for(item, r, cursor, idle, frame).max(peek_alpha)
+        });
         if fader.target(item) != Some(target) && fader.set_target(item, target, params) && !full {
             match rect {
                 Some(r) => invalidate(lv, Some(r.inflated(DRAW_MARGIN))),
@@ -819,16 +896,29 @@ fn refresh(lv: HWND, mut full: bool, instant: bool) {
 
 /// Advances all fades by the real time since the last step and invalidates items whose alpha changed.
 fn step_fades(lv: HWND) {
-    let Some((mut fader, params, elapsed_ms)) = with_session(|s| {
+    let Some((mut fader, mut params, elapsed_ms, intro)) = with_session(|s| {
         let now = Instant::now();
         let elapsed = s
             .last_step
             .map_or(0.0, |t| now.duration_since(t).as_secs_f32() * 1000.0);
         s.last_step = Some(now);
-        (std::mem::take(&mut s.fader), FadeParams::from(&s.config), elapsed)
+        let intro = match s.intro_until {
+            Some(until) if now < until => true,
+            Some(_) => {
+                s.intro_until = None;
+                false
+            }
+            None => false,
+        };
+        (std::mem::take(&mut s.fader), FadeParams::from(&s.config), elapsed, intro)
     }) else {
         return;
     };
+    if intro && params.fade && params.fade_out_ms > 0 {
+        // Only fades toward a lower alpha change: fade-ins (the user revealed something, or forced-visible items)
+        // keep their normal speed, and a fade-out time of 0 keeps its meaning (instant).
+        params.fade_out_ms = params.fade_out_ms.max(ATTACH_FADE_OUT_MS);
+    }
     // The fader is out of the session, so querying the ListView here cannot hit a borrowed RefCell.
     fader.step(elapsed_ms, params, |item| {
         if let Some(r) = listview::item_rect(lv, item) {
@@ -871,7 +961,10 @@ fn schedule(lv: HWND, from_tick: bool) {
 
 /// Asks for a coalesced target refresh on the next animation tick.
 fn request_refresh(lv: HWND) {
-    with_session(|s| s.needs_refresh = true);
+    with_session(|s| {
+        s.needs_refresh = true;
+        s.intro_until = None;
+    });
     schedule(lv, false);
 }
 

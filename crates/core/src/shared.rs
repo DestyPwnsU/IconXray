@@ -3,7 +3,7 @@
 use crate::config::{Config, RevealMode};
 
 /// Bump when the field layout of [`SharedConfig`] changes.
-pub const LAYOUT_VERSION: u32 = 6;
+pub const LAYOUT_VERSION: u32 = 7;
 
 /// The `#[repr(C)]` struct stored in the `Local\IconXray.Config.v1` mapping.
 ///
@@ -37,9 +37,13 @@ pub struct SharedConfig {
     pub shape: u32, // 0 circle,1 square,2 diamond,3 triangle,4 star
     // v6+
     pub reveal_over_windows: u32,
+    // v7+
+    pub peek_after_show_desktop: u32,
+    pub peek_opacity_pct: u32,
+    pub peek_ms: u32,
 }
 
-const _: () = assert!(size_of::<SharedConfig>() == 21 * 4);
+const _: () = assert!(size_of::<SharedConfig>() == 24 * 4);
 
 /// The block was written by an incompatible build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +97,9 @@ impl SharedConfig {
                 crate::config::RevealShape::Star => 4,
             },
             reveal_over_windows: c.reveal_over_windows.into(),
+            peek_after_show_desktop: c.peek_after_show_desktop.into(),
+            peek_opacity_pct: c.peek_opacity_pct,
+            peek_ms: c.peek_ms,
         }
     }
 
@@ -122,6 +129,9 @@ impl SharedConfig {
             hide_after_idle_ms: self.hide_after_idle_ms,
             always_show_selected: self.always_show_selected != 0,
             reveal_over_windows: self.reveal_over_windows != 0,
+            peek_after_show_desktop: self.peek_after_show_desktop != 0,
+            peek_opacity_pct: self.peek_opacity_pct,
+            peek_ms: self.peek_ms,
             twinkle: self.twinkle != 0,
             twinkle_strength_pct: self.twinkle_strength_pct,
             twinkle_speed_ms: self.twinkle_speed_ms,
@@ -162,6 +172,9 @@ mod tests {
             twinkle: true,
             twinkle_strength_pct: 40,
             twinkle_speed_ms: 900,
+            peek_after_show_desktop: true,
+            peek_opacity_pct: 55,
+            peek_ms: 2500,
         };
         let shared = SharedConfig::new(&cfg, 4242);
         assert_eq!(shared.controller_pid, 4242);

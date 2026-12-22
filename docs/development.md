@@ -5,22 +5,24 @@
 ## Workspace layout
 
 ```
-desktop-flashlight/
+IconXray/
   Cargo.toml              workspace; release profile keeps panic = "unwind"
   crates/
     core/                 flashlight-core: config, geometry, target alpha, fade state machine, shared-memory layout.
                           Pure Rust, no Win32; builds and tests on any OS.
     win/                  flashlight-win: desktop finder, ListView queries, custom-draw handler, blend snapshot,
                           the engine (subclasses, timers, attach/detach), shared-memory access, logging.
-    hook/                 flashlight-hook: flashlight_hook.dll. DllMain and the WH_GETMESSAGE hook procedure.
-    controller/           flashlight-controller: flashlight.exe. CLI, config file, inspect, injection.
-    playground/           playground.exe: test window driven by the same engine as the DLL.
+    hook/                 flashlight-hook: iconxray_hook.dll. DllMain and the WH_GETMESSAGE hook procedure.
+    controller/           flashlight-controller: IconXray.exe. Settings window, tray icon, config file, inspect,
+                          injection.
+    playground/           flashlight-playground: playground.exe. Test window driven by the same engine as the DLL.
   assets/icon/            app icon sources and renders (see assets/icon/README.md)
   docs/                   this documentation
 ```
 
 The engine in `crates/win` is shared by the DLL and the playground, so the playground exercises exactly the code
-that runs inside Explorer.
+that runs inside Explorer. Crate package names keep the `flashlight-` prefix; the binaries are `IconXray.exe`,
+`iconxray_hook.dll` and `playground.exe`.
 
 ## Checks
 
@@ -41,7 +43,7 @@ CI (`.github/workflows/ci.yml`) runs all of the above on `windows-latest`, and `
 
 1. **Unit tests** for everything in `crates/core`.
 2. **Playground** for drawing behaviour: radius, fading, idle, selection, without touching Explorer.
-3. **Explorer**, last: `flashlight.exe`, with the recovery steps from
+3. **Explorer**, last: `IconXray.exe`, with the recovery steps from
    [Safety and recovery](safety-and-recovery.md) at hand.
 
 Rules for changes to code that runs inside Explorer (`crates/win`, `crates/hook`):

@@ -19,13 +19,15 @@ Restarting Explorer removes every trace of the tool from Explorer's memory.
 
 | Event | Result |
 | --- | --- |
-| You choose **Exit**, turn the flashlight off, or log off / shut down | The controller sends DETACH; every icon is redrawn immediately |
-| `flashlight.exe` is killed or crashes | The DLL's watchdog sees the process gone within 2 s and detaches itself |
+| You choose **Exit**, turn IconXray off, or log off / shut down | The controller sends DETACH; every icon is redrawn immediately |
+| `IconXray.exe` is killed or crashes | The DLL's watchdog sees the process gone within 2 s and detaches itself |
 | The desktop ListView is destroyed | The DLL detaches on `WM_NCDESTROY` |
 | A bug panics inside the DLL | The panic is caught, logged to `hook.log`, and the DLL switches to pass-through: every icon is drawn normally until Explorer restarts |
 | Anything is uncertain (unknown icon, failed query, unexpected window class) | That icon is drawn normally |
 | The DLL cannot open the controller process or pin itself | It refuses to attach |
 | Explorer restarts within 30 s of an attach three times in a row | The tray app assumes it is the cause, stops attaching and shows a notification until you re-enable it |
+| The fog layer cannot be created, ordered or redrawn | It is removed at once and a warning is logged; the desktop stays normal. The layer is never topmost, is click-through, never takes focus, and its opacity is hard-capped at 25 % |
+| A Win+D brief show is running | It only raises icon targets up to `peek_opacity` (never above `max_opacity`); normal reveal rules, forced-visible icons and mouse movement always win |
 
 ## Rules the DLL follows
 
@@ -44,7 +46,7 @@ Restarting Explorer removes every trace of the tool from Explorer's memory.
 
 ## Antivirus
 
-`flashlight_hook.dll` is unsigned and gets loaded into Explorer through a Windows hook, a pattern that antivirus
+`iconxray_hook.dll` is unsigned and gets loaded into Explorer through a Windows hook, a pattern that antivirus
 products sometimes flag. Microsoft Defender's behaviour has **not been tested yet**. If your antivirus blocks or
-quarantines the DLL, you can add an exclusion for `%LOCALAPPDATA%\DesktopFlashlight\bin`; only do that for a DLL
-you built yourself.
+quarantines the DLL, you can add an exclusion for `%LOCALAPPDATA%\IconXray\bin`; only do that for a DLL you built
+yourself.

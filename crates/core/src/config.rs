@@ -12,6 +12,64 @@ pub const MAX_FADE_FPS: u32 = 100;
 /// DPI of a monitor at 100 % scaling; `radius` is given in pixels at this DPI.
 pub const BASE_DPI: u32 = 96;
 
+/// Hard safety cap for the desktop fog layer: it can never dim the desktop more than this, whatever the input.
+pub const FOG_OPACITY_MAX_PCT: u32 = 25;
+/// Lowest accepted fog opacity (the fog layer is either off or at least this visible).
+pub const FOG_OPACITY_MIN_PCT: u32 = 1;
+/// Fog color used when the configured color cannot be read (`#RRGGBB`).
+pub const FOG_DEFAULT_COLOR: &str = "#000000";
+/// Default fog opacity in percent.
+pub const FOG_DEFAULT_OPACITY_PCT: u32 = 15;
+
+/// Parses `#RRGGBB` (or `RRGGBB`) into `0x00RRGGBB`.
+pub fn parse_color_rgb(s: &str) -> Option<u32> {
+    let t = s.trim().trim_start_matches('#');
+    if t.len() != 6 || !t.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(t, 16).ok().map(|v| v & 0x00FF_FFFF)
+}
+
+/// Settings for the optional desktop fog layer. All callers pass through [`FogSettings::sanitized`], so the
+/// hard opacity cap holds for the settings window, the config file and any other source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FogSettings {
+    pub enabled: bool,
+    pub color_rgb: u32,
+    pub opacity_pct: u32,
+}
+
+impl Default for FogSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            color_rgb: 0,
+            opacity_pct: FOG_DEFAULT_OPACITY_PCT,
+        }
+    }
+}
+
+impl FogSettings {
+    pub fn sanitized(self) -> Self {
+        Self {
+            enabled: self.enabled,
+            color_rgb: self.color_rgb & 0x00FF_FFFF,
+            opacity_pct: self.opacity_pct.clamp(FOG_OPACITY_MIN_PCT, FOG_OPACITY_MAX_PCT),
+        }
+    }
+
+    /// `#RRGGBB` form of the color.
+    pub fn color_hex(&self) -> String {
+        format!("#{:06X}", self.color_rgb & 0x00FF_FFFF)
+    }
+
+    /// Layer alpha byte (0-255) for the capped opacity.
+    pub fn alpha_byte(&self) -> u8 {
+        let pct = self.opacity_pct.clamp(FOG_OPACITY_MIN_PCT, FOG_OPACITY_MAX_PCT);
+        ((pct * 255 + 50) / 100) as u8
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RevealMode {
     /// Single-radius reveal: inside radius = revealed, outside = idle opacity.
@@ -63,6 +121,16 @@ impl RevealShape {
             Self::Star => "star",
         }
     }
+    /// Index used by the geometry shape metrics (0 circle, 1 square, 2 diamond, 3 triangle, 4 star).
+    pub fn index(self) -> u8 {
+        match self {
+            Self::Circle => 0,
+            Self::Square => 1,
+            Self::Diamond => 2,
+            Self::Triangle => 3,
+            Self::Star => 4,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +169,12 @@ pub struct Config {
     pub twinkle_strength_pct: u32,
     /// Twinkle speed in ms for a full cycle (lower = faster). Clamped.
     pub twinkle_speed_ms: u32,
+    /// Show icons briefly when the desktop gains focus (for example after Win+D).
+    pub peek_after_show_desktop: bool,
+    /// Visibility of the brief show after Win+D, 0-100 %.
+    pub peek_opacity_pct: u32,
+    /// How long the brief show lasts, in ms.
+    pub peek_ms: u32,
 }
 
 impl Default for Config {
@@ -124,6 +198,9 @@ impl Default for Config {
             twinkle: false,
             twinkle_strength_pct: 25,
             twinkle_speed_ms: 1400,
+            peek_after_show_desktop: false,
+            peek_opacity_pct: 80,
+            peek_ms: 1800,
         }
     }
 }
@@ -145,6 +222,8 @@ impl Config {
             hide_after_idle_ms: self.hide_after_idle_ms.min(MAX_DURATION_MS),
             twinkle_strength_pct: self.twinkle_strength_pct.min(100),
             twinkle_speed_ms: self.twinkle_speed_ms.clamp(200, 10_000),
+            peek_opacity_pct: self.peek_opacity_pct.min(100),
+            peek_ms: self.peek_ms.clamp(200, 10_000),
             ..self
         }
     }
@@ -234,5 +313,56 @@ mod tests {
     fn sanitized_keeps_valid_values() {
         let c = Config::default();
         assert_eq!(c.sanitized(), c);
+    }
+
+    #[test]
+    fn peek_values_are_clamped() {
+        let c = Config {
+            peek_after_show_desktop: true,
+            peek_opacity_pct: 500,
+            peek_ms: 0,
+            ..Config::default()
+        }
+        .sanitized();
+        assert!(c.peek_after_show_desktop);
+        assert_eq!(c.peek_opacity_pct, 100);
+        assert_eq!(c.peek_ms, 200);
+    }
+
+    #[test]
+    fn fog_opacity_has_a_hard_cap() {
+        let over = FogSettings {
+            enabled: true,
+            color_rgb: 0x123456,
+            opacity_pct: 100,
+        }
+        .sanitized();
+        assert_eq!(over.opacity_pct, FOG_OPACITY_MAX_PCT);
+        assert_eq!(over.alpha_byte(), 64, "25 % of 255, rounded");
+        assert_eq!(over.color_hex(), "#123456");
+        let zero = FogSettings {
+            opacity_pct: 0,
+            ..FogSettings::default()
+        }
+        .sanitized();
+        assert_eq!(zero.opacity_pct, FOG_OPACITY_MIN_PCT);
+        let huge = FogSettings {
+            color_rgb: u32::MAX,
+            ..FogSettings::default()
+        }
+        .sanitized();
+        assert_eq!(huge.color_rgb, 0x00FF_FFFF);
+        assert!(!FogSettings::default().sanitized().enabled, "off by default");
+    }
+
+    #[test]
+    fn color_parser_accepts_hex_and_rejects_garbage() {
+        assert_eq!(parse_color_rgb("#000000"), Some(0));
+        assert_eq!(parse_color_rgb(" 1A2b3C "), Some(0x1A2B3C));
+        assert_eq!(parse_color_rgb("#ffffff"), Some(0xFFFFFF));
+        assert_eq!(parse_color_rgb(""), None);
+        assert_eq!(parse_color_rgb("#12345"), None);
+        assert_eq!(parse_color_rgb("#GGGGGG"), None);
+        assert_eq!(parse_color_rgb("#1234567"), None);
     }
 }

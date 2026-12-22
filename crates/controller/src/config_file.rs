@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use flashlight_core::config::{FOG_DEFAULT_COLOR, FOG_DEFAULT_OPACITY_PCT, FogSettings, parse_color_rgb};
 use flashlight_core::{Config, config::RevealMode};
 
 /// Written when no config file exists yet.
@@ -31,6 +32,14 @@ pub struct FileConfig {
     pub twinkle: bool,
     pub twinkle_strength: u32,
     pub twinkle_speed_ms: u32,
+    // Desktop fog layer (desktop only; opacity is hard-capped in core)
+    pub fog: bool,
+    pub fog_color: String,
+    pub fog_opacity: u32,
+    // Brief icon show when the desktop gains focus (for example after Win+D)
+    pub peek_after_show_desktop: bool,
+    pub peek_opacity: u32,
+    pub peek_ms: u32,
     // App/settings behavior
     pub show_home_on_startup: bool,
     /// UI language code, or "auto" to follow the Windows UI language.
@@ -63,6 +72,12 @@ impl Default for FileConfig {
             twinkle: c.twinkle,
             twinkle_strength: c.twinkle_strength_pct,
             twinkle_speed_ms: c.twinkle_speed_ms,
+            fog: false,
+            fog_color: FOG_DEFAULT_COLOR.to_owned(),
+            fog_opacity: FOG_DEFAULT_OPACITY_PCT,
+            peek_after_show_desktop: c.peek_after_show_desktop,
+            peek_opacity: c.peek_opacity_pct,
+            peek_ms: c.peek_ms,
             show_home_on_startup: false,
             language: "auto".to_owned(),
             settings_window_x: 120,
@@ -97,8 +112,28 @@ impl FileConfig {
             twinkle: self.twinkle,
             twinkle_strength_pct: self.twinkle_strength,
             twinkle_speed_ms: self.twinkle_speed_ms,
+            peek_after_show_desktop: self.peek_after_show_desktop,
+            peek_opacity_pct: self.peek_opacity,
+            peek_ms: self.peek_ms,
         }
         .sanitized()
+    }
+
+    /// Fog layer settings, clamped by core (the hard 25 % cap lives there). An unreadable color falls back to black.
+    pub fn fog(&self) -> FogSettings {
+        FogSettings {
+            enabled: self.fog,
+            color_rgb: parse_color_rgb(&self.fog_color).unwrap_or(0),
+            opacity_pct: self.fog_opacity,
+        }
+        .sanitized()
+    }
+
+    /// Writes the clamped fog values back into the file model (used after loading and after the settings window).
+    pub fn normalize_fog(&mut self) {
+        let fog = self.fog();
+        self.fog_color = fog.color_hex();
+        self.fog_opacity = fog.opacity_pct;
     }
 }
 
@@ -264,6 +299,27 @@ hotkey = "Ctrl+Alt+X"
     fn typo_is_an_error() {
         let err = FileConfig::parse("raduis = 90").unwrap_err();
         assert!(format!("{err:#}").contains("raduis"), "{err:#}");
+    }
+
+    #[test]
+    fn fog_and_peek_defaults_are_off_and_safe() {
+        let c = FileConfig::default();
+        assert!(!c.fog);
+        assert!(!c.peek_after_show_desktop);
+        let fog = c.fog();
+        assert_eq!(fog.opacity_pct, FOG_DEFAULT_OPACITY_PCT);
+        assert_eq!(fog.color_hex(), "#000000");
+    }
+
+    #[test]
+    fn fog_opacity_cannot_exceed_the_hard_cap() {
+        let c = FileConfig::parse("fog = true\nfog_opacity = 100\nfog_color = \"#112233\"").unwrap();
+        let fog = c.fog();
+        assert!(fog.enabled);
+        assert_eq!(fog.opacity_pct, flashlight_core::config::FOG_OPACITY_MAX_PCT);
+        assert_eq!(fog.color_rgb, 0x112233);
+        let bad = FileConfig::parse("fog_color = \"not a color\"").unwrap().fog();
+        assert_eq!(bad.color_rgb, 0, "bad color falls back to black");
     }
 
     #[test]

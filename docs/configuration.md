@@ -29,6 +29,12 @@ original is kept. The settings window saves changes as soon as you make them, so
 | `twinkle` | `false` | Gentle per-icon sparkle while revealed |
 | `twinkle_strength` | `25` | Twinkle amount, in percent |
 | `twinkle_speed_ms` | `1400` | Twinkle cycle duration (higher = slower) |
+| `fog` | `false` | Desktop fog layer: a subtle colored tint over the desktop only (never over normal windows) that clears around the cursor in the reveal shape. Off by default |
+| `fog_color` | `"#000000"` | Fog color as `#RRGGBB`; an unreadable value falls back to black |
+| `fog_opacity` | `15` | Fog opacity in percent. **Hard-capped at 25**: any value above 25 (file, settings window or other input) is clamped to 25 |
+| `peek_after_show_desktop` | `false` | Show icons briefly when the desktop gains focus, for example after Win+D. Off by default |
+| `peek_opacity` | `80` | Visibility of that brief show, in percent (never above `max_opacity`) |
+| `peek_ms` | `1800` | How long the brief show lasts, in ms (200–10000). Moving or clicking the mouse ends it early |
 | `show_home_on_startup` | `false` | Open Home on autostart. Manual launches always open Home |
 | `language` | `"auto"` | `auto` follows Windows; or a code such as `en`, `de`, `ja`, `pt-br` |
 | `settings_window_x` / `settings_window_y` | `120` / `120` | Remembered settings-window position |

@@ -6,9 +6,9 @@ There is no installer. Download a prebuilt zip or build from source.
 
 ## Download
 
-Each [release](https://github.com/LeagueRaINi/desktop-flashlight/releases) has a zip with `flashlight.exe`,
-`flashlight_hook.dll` and `playground.exe`. Extract it to any folder you keep (for example
-`%LOCALAPPDATA%\Programs\DesktopFlashlight`) and run `flashlight.exe`. Keep the DLL next to the exe. The files are
+Check the [releases](https://github.com/DestyPwnsU/IconXray/releases) for a zip, or build from source below. A
+release zip contains `IconXray.exe`, `iconxray_hook.dll` and `playground.exe`. Extract it to any folder you keep
+(for example `%LOCALAPPDATA%\Programs\IconXray`) and run `IconXray.exe`. Keep the DLL next to the exe. The files are
 unsigned, so Windows SmartScreen may ask for confirmation on first start (**More info** → **Run anyway**).
 
 ## Requirements
@@ -28,31 +28,33 @@ cargo build --workspace --release
 
 | File | Purpose |
 | --- | --- |
-| `flashlight.exe` | The controller you start |
-| `flashlight_hook.dll` | Loaded into Explorer by the controller; must stay next to `flashlight.exe` |
+| `IconXray.exe` | The app you start: tray icon and settings window |
+| `iconxray_hook.dll` | Loaded into Explorer by `IconXray.exe`; must stay next to it |
 | `playground.exe` | Test window with dummy icons; never touches Explorer |
 
-Build the whole workspace: `flashlight.exe` refuses to start if `flashlight_hook.dll` is missing next to it.
+Build the whole workspace: `IconXray.exe` refuses to start if `iconxray_hook.dll` is missing next to it.
 
 ## Files on disk
 
 | Path | Written by | Contents |
 | --- | --- | --- |
-| `%APPDATA%\DesktopFlashlight\config.toml` | `flashlight.exe` (first start) | Your settings; see [Configuration](configuration.md) |
-| `%LOCALAPPDATA%\DesktopFlashlight\bin\flashlight_hook-<hash>.dll` | `flashlight.exe` | Copy of the DLL that Explorer loads, named by content hash |
-| `%LOCALAPPDATA%\DesktopFlashlight\controller.log` | `flashlight.exe` | Tray app log, rewritten on each start |
-| `%LOCALAPPDATA%\DesktopFlashlight\hook.log` | The DLL inside Explorer | Attach, detach and error events |
+| `%APPDATA%\IconXray\config.toml` | `IconXray.exe` (first start and settings window) | Your settings; see [Configuration](configuration.md) |
+| `%LOCALAPPDATA%\IconXray\bin\flashlight_hook-<hash>.dll` | `IconXray.exe` | Copy of the hook DLL that Explorer loads, named by content hash (the file name keeps its historical `flashlight_hook-` prefix) |
+| `%LOCALAPPDATA%\IconXray\controller.log` | `IconXray.exe` | Tray app log, rewritten on each start |
+| `%LOCALAPPDATA%\IconXray\hook.log` | The DLL inside Explorer | Attach, detach and error events |
 
 The DLL is copied because Explorer keeps a loaded DLL locked until it restarts. A content-named copy lets a rebuilt
 DLL load fresh while an older copy is still held; older copies are deleted on the next start when possible.
 
-**Registry:** only when you tick **Start with Windows**, a value named `DesktopFlashlight` is written under
-`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, containing the quoted path of `flashlight.exe`.
-Unticking removes it. If you move `flashlight.exe`, tick it again so the entry points at the new location.
+**Registry:** only when you turn on **Start with Windows** in Settings, a value named `IconXray` is written under
+`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, containing the quoted path of `IconXray.exe`
+followed by `--tray`. Turning it off removes the value. If you move `IconXray.exe`, turn it off and on again so the
+entry points at the new location.
 
 ## Uninstall
 
-1. Untick **Start with Windows** in the tray menu (or delete the `DesktopFlashlight` value from the Run key above).
+1. Turn off **Start with Windows** in Settings (or delete the `IconXray` value from the Run key above).
 2. Tray menu → **Exit**.
 3. Restart Explorer (Task Manager → **Windows Explorer** → **Restart**) so no DLL copy is held.
-4. Delete `%APPDATA%\DesktopFlashlight`, `%LOCALAPPDATA%\DesktopFlashlight` and the build output.
+4. Delete `%APPDATA%\IconXray`, `%LOCALAPPDATA%\IconXray` and the folder with `IconXray.exe` and
+   `iconxray_hook.dll`.

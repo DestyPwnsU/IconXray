@@ -33,6 +33,7 @@ use windows::core::{Owned, PCWSTR, w};
 use crate::autostart;
 use crate::config_file::{self, FileConfig};
 use crate::guard::CrashLoopGuard;
+use crate::fog::{self, FogLayer};
 use crate::i18n::{self, Key};
 use crate::injector::{self, AttachTimeout, Injection};
 use crate::tray::{self, MenuItem, Tray};
@@ -48,6 +49,7 @@ const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 const TIMER_HEALTH: usize = 1;
 const TIMER_RELOAD: usize = 2;
 const TIMER_ATTACH_RETRY: usize = 3;
+const TIMER_FOG: usize = 4;
 const HEALTH_MS: u32 = 5000;
 /// Editors save in several steps; wait for the burst to settle before re-reading.
 const RELOAD_DEBOUNCE_MS: u32 = 300;
@@ -109,6 +111,8 @@ struct App {
     attach_timeouts: u32,
     /// False while the notification area refused the icon (common right at logon); retried by the health check.
     tray_added: bool,
+    /// Optional desktop-only fog layer (off by default).
+    fog: FogLayer,
 }
 
 /// Runs the tray app until Exit. The caller holds the single-instance lock (see [`single_instance`]).
@@ -174,6 +178,7 @@ impl App {
             attach_blocked: false,
             attach_timeouts: 0,
             tray_added: false,
+            fog: FogLayer::new(),
         }
     }
 
@@ -194,6 +199,7 @@ impl App {
         if !self.started_by_autostart || self.file.show_home_on_startup {
             self.open_settings(crate::settings_ui::Tab::Home);
         }
+        self.sync_fog();
         info!("Running; config {}", self.config_path.display());
     }
 
@@ -224,11 +230,13 @@ impl App {
                     self.reload();
                 }
                 TIMER_ATTACH_RETRY => self.attach_retry(),
+                TIMER_FOG => self.fog.tick(),
                 _ => return Outcome::Default,
             },
             // Logoff or shutdown: give the icons back before the process is ended.
             WM_ENDSESSION if wp.0 != 0 => {
                 self.injection = None;
+                self.fog.off();
                 self.tray.remove();
             }
             _ => return Outcome::Default,
@@ -383,6 +391,27 @@ impl App {
         }
         info!("Enabled: {on}");
         self.update_tip();
+        self.sync_fog();
+    }
+
+    /// Creates, updates or removes the desktop fog layer to match the settings and the on/off state.
+    /// Off, disabled or failed: no fog window and no fog timer exist.
+    fn sync_fog(&mut self) {
+        let fog = self.file.fog();
+        // SAFETY: our own window and timer ID.
+        unsafe {
+            if self.enabled && fog.enabled {
+                self.fog.update(fog, self.file.core());
+                if self.fog.is_active() {
+                    SetTimer(Some(self.hwnd), TIMER_FOG, fog::POLL_MS, None);
+                } else {
+                    let _ = KillTimer(Some(self.hwnd), TIMER_FOG);
+                }
+            } else {
+                self.fog.off();
+                let _ = KillTimer(Some(self.hwnd), TIMER_FOG);
+            }
+        }
     }
 
     // ---- settings -----------------------------------------------------------------------------------------
@@ -420,6 +449,7 @@ impl App {
         if enabled_changed {
             self.set_enabled(self.file.enabled);
         }
+        self.sync_fog();
         // Push the other settings too; also right after a fresh attach this is harmless.
         if let Some(inj) = &self.injection {
             self.shared.write(&self.shared_config());
@@ -497,6 +527,7 @@ impl App {
 
     /// Exit: give the icons back and remove the tray icon.
     fn shutdown(mut self) {
+        self.fog.off();
         self.injection = None;
         self.tray.remove();
         if let (Some(manager), Some(hk)) = (&self.hotkeys, self.hotkey.take()) {

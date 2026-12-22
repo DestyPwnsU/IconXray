@@ -49,6 +49,21 @@ twinkle_strength = 25
 # Twinkle cycle speed in milliseconds (higher = slower).
 twinkle_speed_ms = 1400
 
+# Desktop fog layer: a subtle colored layer over the desktop (never over normal windows)
+# that clears around the cursor. Off by default. Opacity is hard-capped at 25.
+fog = false
+# Fog color as #RRGGBB.
+fog_color = "#000000"
+# Fog opacity in percent (1-25; values above 25 are clamped to 25).
+fog_opacity = 15
+
+# Show icons briefly when the desktop gains focus (for example after Win+D). Off by default.
+peek_after_show_desktop = false
+# Visibility of the brief show, in percent.
+peek_opacity = 80
+# How long the brief show lasts, in milliseconds (200-10000).
+peek_ms = 1800
+
 # Open the Home window when IconXray starts. false = start quietly in tray.
 show_home_on_startup = false
 

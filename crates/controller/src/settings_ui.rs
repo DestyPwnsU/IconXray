@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{DEFAULT_GUI_FONT, GetStockObject, HGDIOBJ};
+use windows::Win32::Graphics::Gdi::{DEFAULT_GUI_FONT, DeleteObject, GetStockObject, HGDIOBJ};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{TBM_SETPOS, TBM_SETRANGE, TRACKBAR_CLASSW, WC_BUTTONW, WC_COMBOBOXW, WC_STATICW};
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -21,6 +21,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use windows::core::{PCWSTR, w};
 
+use flashlight_core::config::{FOG_OPACITY_MAX_PCT, FOG_OPACITY_MIN_PCT};
+
 use crate::config_file::{self, FileConfig};
 use crate::i18n::{self, Key};
 
@@ -29,6 +31,7 @@ pub const WM_SETTINGS_SAVED: u32 = WM_APP + 40;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Home,
+    FineTune,
     Settings,
     About,
 }
@@ -38,6 +41,22 @@ const CLASS_NAME: PCWSTR = w!("IconXray.Settings");
 const ID_TAB_HOME: i32 = 90;
 const ID_TAB_SETTINGS: i32 = 91;
 const ID_TAB_ABOUT: i32 = 92;
+const ID_TAB_FINETUNE: i32 = 93;
+const ID_HOME_FINETUNE: i32 = 139;
+const ID_LBL_FINETUNE_HDR: i32 = 323;
+const ID_FOG: i32 = 125;
+const ID_FOG_OPACITY: i32 = 126;
+const ID_FOG_COLOR: i32 = 127;
+const ID_PEEK: i32 = 128;
+const ID_PEEK_OPACITY: i32 = 129;
+const ID_PEEK_MS: i32 = 141;
+const ID_LBL_FOG_OPACITY_NAME: i32 = 324;
+const ID_LBL_FOG_COLOR: i32 = 325;
+const ID_LBL_PEEK_OPACITY_NAME: i32 = 326;
+const ID_LBL_PEEK_MS_NAME: i32 = 327;
+const ID_LBL_FOG_OPACITY: i32 = 212;
+const ID_LBL_PEEK_OPACITY: i32 = 213;
+const ID_LBL_PEEK_MS: i32 = 214;
 const ID_MODE: i32 = 100;
 const ID_SHAPE: i32 = 117;
 const ID_INNER: i32 = 101;
@@ -113,6 +132,8 @@ struct UiState {
     language: i18n::Language,
     language_code: String,
     preset: i32,
+    /// Larger font for the Home preset buttons; deleted when the window is destroyed.
+    big_font: HGDIOBJ,
 }
 
 thread_local! {
@@ -165,6 +186,7 @@ unsafe fn create_window(
         cfg.settings_window_y
     };
     let lang = i18n::parse(&cfg.language);
+    let big_font = ui_font(18, 600);
     let state = Box::new(UiState {
         parent,
         config_path,
@@ -172,6 +194,7 @@ unsafe fn create_window(
         language: lang,
         language_code: cfg.language.clone(),
         preset: 0,
+        big_font,
     });
     let hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW,
@@ -201,8 +224,8 @@ unsafe fn create_window(
     button(
         hwnd,
         font,
-        ID_TAB_SETTINGS,
-        &settings_tab_text(lang),
+        ID_TAB_FINETUNE,
+        i18n::tr(lang, Key::TabFineTune),
         lx + 106,
         12,
         130,
@@ -211,71 +234,109 @@ unsafe fn create_window(
     button(
         hwnd,
         font,
+        ID_TAB_SETTINGS,
+        &settings_tab_text(lang),
+        lx + 242,
+        12,
+        150,
+        28,
+    );
+    button(
+        hwnd,
+        font,
         ID_TAB_ABOUT,
         i18n::tr(lang, Key::TabAbout),
-        lx + 242,
+        lx + 398,
         12,
         100,
         28,
     );
 
-    // ---- Home panel --------------------------------------------------------------------------------------
+    // ---- Home panel: simple, big preset buttons ----------------------------------------------------------
     let mut y = panel_y;
-    label(hwnd, font, i18n::tr(lang, Key::HomeHeader), lx, y, 680, 20, ID_LBL_HDR);
-    y += 24;
+    label(hwnd, font, i18n::tr(lang, Key::HomeHeader), lx, y, 680, 40, ID_LBL_HDR);
+    y += 44;
+    const PRESET_W: i32 = 210;
+    const PRESET_H: i32 = 64;
+    const PRESET_GAP: i32 = 12;
     button(
         hwnd,
-        font,
+        big_font,
         ID_PRESET_XRAY,
         i18n::tr(lang, Key::PresetXray),
         lx,
         y,
-        90,
-        28,
+        PRESET_W,
+        PRESET_H,
     );
     button(
         hwnd,
-        font,
+        big_font,
         ID_PRESET_FLASHLIGHT,
         i18n::tr(lang, Key::PresetFlashlight),
-        lx + 98,
+        lx + PRESET_W + PRESET_GAP,
         y,
-        120,
-        28,
+        PRESET_W,
+        PRESET_H,
     );
     button(
         hwnd,
-        font,
+        big_font,
         ID_PRESET_GHOST,
         i18n::tr(lang, Key::PresetGhost),
-        lx + 226,
+        lx + 2 * (PRESET_W + PRESET_GAP),
         y,
-        100,
-        28,
+        PRESET_W,
+        PRESET_H,
     );
+    y += PRESET_H + PRESET_GAP;
     button(
         hwnd,
-        font,
+        big_font,
         ID_PRESET_TWINKLE,
         i18n::tr(lang, Key::PresetTwinkle),
-        lx + 334,
+        lx,
         y,
-        110,
-        28,
+        PRESET_W,
+        PRESET_H,
     );
     button(
         hwnd,
-        font,
+        big_font,
         ID_PRESET_PINPOINT,
         i18n::tr(lang, Key::PresetPinpoint),
-        lx + 452,
+        lx + PRESET_W + PRESET_GAP,
         y,
-        180,
-        28,
+        PRESET_W,
+        PRESET_H,
     );
-    y += 32;
-    label(hwnd, font, preset_desc(lang, 0), lx, y, 680, 34, ID_PRESET_DESC);
-    y += 38;
+    y += PRESET_H + 18;
+    label(hwnd, font, preset_desc(lang, 0), lx, y, 680, 44, ID_PRESET_DESC);
+    y += 52;
+    button(
+        hwnd,
+        font,
+        ID_HOME_FINETUNE,
+        i18n::tr(lang, Key::HomeFineTune),
+        lx,
+        y,
+        160,
+        30,
+    );
+
+    // ---- Fine-tune panel: every control in one place ------------------------------------------------------
+    let mut y = panel_y;
+    label(
+        hwnd,
+        font,
+        i18n::tr(lang, Key::FineTuneHeader),
+        lx,
+        y,
+        680,
+        20,
+        ID_LBL_FINETUNE_HDR,
+    );
+    y += 28;
 
     label(
         hwnd,
@@ -545,6 +606,50 @@ unsafe fn create_window(
         "ms",
         ID_LBL_TWINKLE_SPEED_NAME,
     );
+    y += rh;
+
+    // Desktop fog layer: hard-capped opacity, desktop only.
+    checkbox(
+        hwnd,
+        font,
+        ID_FOG,
+        i18n::tr(lang, Key::FogOn),
+        lx,
+        y,
+        400,
+        22,
+        cfg.fog,
+    );
+    y += rh;
+    slider_row(
+        hwnd,
+        font,
+        i18n::tr(lang, Key::FogOpacity),
+        lx,
+        cx,
+        vw,
+        vx,
+        y,
+        ID_FOG_OPACITY,
+        ID_LBL_FOG_OPACITY,
+        FOG_OPACITY_MIN_PCT as i32,
+        FOG_OPACITY_MAX_PCT as i32,
+        cfg.fog_opacity as i32,
+        "%",
+        ID_LBL_FOG_OPACITY_NAME,
+    );
+    y += rh;
+    label(
+        hwnd,
+        font,
+        i18n::tr(lang, Key::FogColor),
+        lx,
+        y + 4,
+        220,
+        20,
+        ID_LBL_FOG_COLOR,
+    );
+    edit_text(hwnd, font, ID_FOG_COLOR, cx, y, 120, 24, &cfg.fog_color);
 
     // ---- Settings panel (same area; only one panel is visible at a time) ----------------------------------
     let mut sy = panel_y;
@@ -639,6 +744,54 @@ unsafe fn create_window(
         460,
         22,
         cfg.reveal_over_windows,
+    );
+    sy += 30;
+    checkbox(
+        hwnd,
+        font,
+        ID_PEEK,
+        i18n::tr(lang, Key::PeekAfterShowDesktop),
+        lx,
+        sy,
+        420,
+        22,
+        cfg.peek_after_show_desktop,
+    );
+    sy += rh;
+    slider_row(
+        hwnd,
+        font,
+        i18n::tr(lang, Key::PeekOpacity),
+        lx,
+        cx,
+        vw,
+        vx,
+        sy,
+        ID_PEEK_OPACITY,
+        ID_LBL_PEEK_OPACITY,
+        1,
+        100,
+        cfg.peek_opacity as i32,
+        "%",
+        ID_LBL_PEEK_OPACITY_NAME,
+    );
+    sy += rh;
+    slider_row(
+        hwnd,
+        font,
+        i18n::tr(lang, Key::PeekDuration),
+        lx,
+        cx,
+        vw,
+        vx,
+        sy,
+        ID_PEEK_MS,
+        ID_LBL_PEEK_MS,
+        200,
+        10000,
+        cfg.peek_ms as i32,
+        "ms",
+        ID_LBL_PEEK_MS_NAME,
     );
     sy += 38;
     label(
@@ -922,6 +1075,31 @@ unsafe fn add_combo(hwnd: HWND, text: &str) {
     );
 }
 
+/// Segoe UI at the given height and weight; falls back to the stock UI font.
+unsafe fn ui_font(height: i32, weight: i32) -> HGDIOBJ {
+    use windows::Win32::Graphics::Gdi::{
+        CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DEFAULT_QUALITY, FF_DONTCARE, OUT_DEFAULT_PRECIS,
+        VARIABLE_PITCH,
+    };
+    let f = CreateFontW(
+        height,
+        0,
+        0,
+        0,
+        weight,
+        0,
+        0,
+        0,
+        DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS,
+        CLIP_DEFAULT_PRECIS,
+        DEFAULT_QUALITY,
+        u32::from(VARIABLE_PITCH.0) | u32::from(FF_DONTCARE.0),
+        w!("Segoe UI"),
+    );
+    if f.0.is_null() { GetStockObject(DEFAULT_GUI_FONT) } else { HGDIOBJ(f.0) }
+}
+
 fn to_wide(s: &str) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
     std::ffi::OsStr::new(s)
@@ -1012,6 +1190,8 @@ unsafe fn refresh_texts(hwnd: HWND) {
     let lang = current_language(hwnd);
     let pairs = [
         (ID_LBL_HDR, Key::HomeHeader),
+        (ID_LBL_FINETUNE_HDR, Key::FineTuneHeader),
+        (ID_HOME_FINETUNE, Key::HomeFineTune),
         (ID_PRESET_XRAY, Key::PresetXray),
         (ID_PRESET_FLASHLIGHT, Key::PresetFlashlight),
         (ID_PRESET_GHOST, Key::PresetGhost),
@@ -1032,6 +1212,12 @@ unsafe fn refresh_texts(hwnd: HWND) {
         (ID_LBL_HIDE_NAME, Key::HideAfterIdle),
         (ID_LBL_TWINKLE_STRENGTH_NAME, Key::TwinkleAmount),
         (ID_LBL_TWINKLE_SPEED_NAME, Key::TwinkleSpeed),
+        (ID_FOG, Key::FogOn),
+        (ID_LBL_FOG_OPACITY_NAME, Key::FogOpacity),
+        (ID_LBL_FOG_COLOR, Key::FogColor),
+        (ID_PEEK, Key::PeekAfterShowDesktop),
+        (ID_LBL_PEEK_OPACITY_NAME, Key::PeekOpacity),
+        (ID_LBL_PEEK_MS_NAME, Key::PeekDuration),
         (ID_LBL_SETTINGS_HDR, Key::SettingsHeader),
         (ID_LBL_HOTKEY, Key::Hotkey),
         (ID_LBL_LANGUAGE, Key::Language),
@@ -1058,6 +1244,9 @@ unsafe fn refresh_texts(hwnd: HWND) {
     }
     if let Ok(tab) = GetDlgItem(Some(hwnd), ID_TAB_HOME) {
         set_text(tab, i18n::tr(lang, Key::TabHome));
+    }
+    if let Ok(tab) = GetDlgItem(Some(hwnd), ID_TAB_FINETUNE) {
+        set_text(tab, i18n::tr(lang, Key::TabFineTune));
     }
     if let Ok(tab) = GetDlgItem(Some(hwnd), ID_TAB_SETTINGS) {
         set_text(tab, &settings_tab_text(lang));
@@ -1110,6 +1299,7 @@ unsafe fn select_language(hwnd: HWND) {
 
 unsafe fn set_tab(hwnd: HWND, tab: Tab) {
     let home = tab == Tab::Home;
+    let fine = tab == Tab::FineTune;
     let settings = tab == Tab::Settings;
     let about = tab == Tab::About;
     for id in [
@@ -1120,6 +1310,12 @@ unsafe fn set_tab(hwnd: HWND, tab: Tab) {
         ID_PRESET_TWINKLE,
         ID_PRESET_PINPOINT,
         ID_PRESET_DESC,
+        ID_HOME_FINETUNE,
+    ] {
+        show_ctrl(hwnd, id, home);
+    }
+    for id in [
+        ID_LBL_FINETUNE_HDR,
         ID_LBL_MODE,
         ID_MODE,
         ID_LBL_SHAPE,
@@ -1159,8 +1355,14 @@ unsafe fn set_tab(hwnd: HWND, tab: Tab) {
         ID_LBL_HIDE_NAME,
         ID_LBL_TWINKLE_STRENGTH_NAME,
         ID_LBL_TWINKLE_SPEED_NAME,
+        ID_FOG,
+        ID_FOG_OPACITY,
+        ID_LBL_FOG_OPACITY,
+        ID_LBL_FOG_OPACITY_NAME,
+        ID_FOG_COLOR,
+        ID_LBL_FOG_COLOR,
     ] {
-        show_ctrl(hwnd, id, home);
+        show_ctrl(hwnd, id, fine);
     }
     for id in [
         ID_LBL_SETTINGS_HDR,
@@ -1172,6 +1374,13 @@ unsafe fn set_tab(hwnd: HWND, tab: Tab) {
         ID_START_IN_TRAY,
         ID_ALWAYS_SELECTED,
         ID_REVEAL_WINDOWS,
+        ID_PEEK,
+        ID_PEEK_OPACITY,
+        ID_LBL_PEEK_OPACITY,
+        ID_LBL_PEEK_OPACITY_NAME,
+        ID_PEEK_MS,
+        ID_LBL_PEEK_MS,
+        ID_LBL_PEEK_MS_NAME,
         ID_LBL_SETTINGS_NOTE,
         ID_LBL_SETTINGS_TIP,
     ] {
@@ -1188,6 +1397,7 @@ unsafe fn set_tab(hwnd: HWND, tab: Tab) {
     let lang = current_language(hwnd);
     let title = match tab {
         Tab::Home => i18n::tr(lang, Key::TitleHome),
+        Tab::FineTune => i18n::tr(lang, Key::TitleFineTune),
         Tab::Settings => i18n::tr(lang, Key::TitleSettings),
         Tab::About => i18n::tr(lang, Key::TitleAbout),
     };
@@ -1264,6 +1474,9 @@ unsafe fn update_value_labels(hwnd: HWND) {
         (ID_HIDE_IDLE, ID_LBL_HIDE, "ms"),
         (ID_TWINKLE_STRENGTH, ID_LBL_TWINKLE_STRENGTH, "%"),
         (ID_TWINKLE_SPEED, ID_LBL_TWINKLE_SPEED, "ms"),
+        (ID_FOG_OPACITY, ID_LBL_FOG_OPACITY, "%"),
+        (ID_PEEK_OPACITY, ID_LBL_PEEK_OPACITY, "%"),
+        (ID_PEEK_MS, ID_LBL_PEEK_MS, "ms"),
     ];
     for (slider, label_id, suffix) in pairs {
         let v = get_slider(hwnd, slider);
@@ -1402,6 +1615,12 @@ unsafe fn save(parent: HWND, state: &UiState) {
     cfg.twinkle_speed_ms = get_slider(parent, ID_TWINKLE_SPEED);
     cfg.show_home_on_startup = !get_check(parent, ID_START_IN_TRAY);
     cfg.language = i18n::code_for_index(get_combo(parent, ID_LANGUAGE).max(0) as usize).to_owned();
+    cfg.fog = get_check(parent, ID_FOG);
+    cfg.fog_color = get_text(parent, ID_FOG_COLOR).trim().to_owned();
+    cfg.fog_opacity = get_slider(parent, ID_FOG_OPACITY);
+    cfg.peek_after_show_desktop = get_check(parent, ID_PEEK);
+    cfg.peek_opacity = get_slider(parent, ID_PEEK_OPACITY);
+    cfg.peek_ms = get_slider(parent, ID_PEEK_MS);
 
     // remember window position
     let mut rc = RECT::default();
@@ -1423,6 +1642,9 @@ unsafe fn save(parent: HWND, state: &UiState) {
     cfg.hide_after_idle_ms = core.hide_after_idle_ms;
     cfg.twinkle_strength = core.twinkle_strength_pct;
     cfg.twinkle_speed_ms = core.twinkle_speed_ms;
+    cfg.peek_opacity = core.peek_opacity_pct;
+    cfg.peek_ms = core.peek_ms;
+    cfg.normalize_fog();
 
     let want_autostart = get_check(parent, ID_AUTOSTART);
     let _ = crate::autostart::set(want_autostart);
@@ -1440,6 +1662,12 @@ unsafe fn save(parent: HWND, state: &UiState) {
             set_slider(parent, ID_RADIUS, cfg.radius as i32);
             set_slider(parent, ID_IDLE_OPACITY, cfg.idle_opacity as i32);
             set_slider(parent, ID_MAX_OPACITY, cfg.max_opacity as i32);
+            set_slider(parent, ID_FOG_OPACITY, cfg.fog_opacity as i32);
+            if let Ok(edit) = GetDlgItem(Some(parent), ID_FOG_COLOR) {
+                set_text(edit, &cfg.fog_color);
+            }
+            set_slider(parent, ID_PEEK_OPACITY, cfg.peek_opacity as i32);
+            set_slider(parent, ID_PEEK_MS, cfg.peek_ms as i32);
             set_combo(
                 parent,
                 ID_SHAPE,
@@ -1552,6 +1780,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     ID_TAB_HOME => {
                         set_tab(hwnd, Tab::Home);
                     }
+                    ID_TAB_FINETUNE | ID_HOME_FINETUNE => {
+                        set_tab(hwnd, Tab::FineTune);
+                    }
                     ID_TAB_SETTINGS => {
                         set_tab(hwnd, Tab::Settings);
                     }
@@ -1579,10 +1810,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                             select_language(hwnd);
                         }
                     }
-                    ID_FADE | ID_TWINKLE | ID_ALWAYS_SELECTED | ID_REVEAL_WINDOWS | ID_AUTOSTART | ID_START_IN_TRAY => {
+                    ID_FADE | ID_TWINKLE | ID_ALWAYS_SELECTED | ID_REVEAL_WINDOWS | ID_AUTOSTART | ID_START_IN_TRAY
+                    | ID_FOG | ID_PEEK => {
                         save_from_hwnd(hwnd);
                     }
-                    ID_HOTKEY => {
+                    ID_HOTKEY | ID_FOG_COLOR => {
                         // Save when the user leaves the field to avoid partial-hotkey noise while typing.
                         if u32::from(code) == EN_KILLFOCUS {
                             let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
@@ -1605,7 +1837,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             let ptr = GetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA) as *mut UiState;
             if !ptr.is_null() {
                 SetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA, 0);
-                drop(Box::from_raw(ptr));
+                let state = Box::from_raw(ptr);
+                if !state.big_font.0.is_null() {
+                    let _ = DeleteObject(state.big_font);
+                }
+                drop(state);
             }
             UI_HWND.with(|c| *c.borrow_mut() = None);
             LRESULT(0)

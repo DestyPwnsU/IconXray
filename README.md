@@ -20,7 +20,8 @@ IconXray is a Windows desktop utility that keeps real desktop icons hidden until
 Launching `IconXray.exe` opens **Home** immediately. Start with Windows uses `--tray` and stays in the notification area; left-click the tray icon to open **Home**. Right-click for quick actions (Enable/Disable, Settings, Logs, Exit).
 
 Current controls/presets include:
-- Home tab: presets (**X-Ray**, **Flashlight**, **Ghost**, **Twinkle**, **Pinpoint Snap**) with descriptions, reveal shape/style, opacity/fade/twinkle controls
+- Home tab: a simple preset picker with big buttons (**X-Ray**, **Flashlight**, **Ghost**, **Twinkle**, **Pinpoint Snap**), a short description of the chosen look, and a **Fine-tune...** button
+- Fine-tune tab: every setting in one place: reveal shape/style, radii, opacity/fade/twinkle and idle controls
 - Settings tab: hotkey, language selector, Start with Windows, start in tray on startup, selected-icon visibility, config/log shortcuts; the Settings tab uses a gear icon
 - About tab: license/legal attribution and GitHub link
 - Reveal shapes: circle, square, diamond, triangle, star
@@ -29,6 +30,8 @@ Current controls/presets include:
 - Hide-after-idle option
 - Hotkey, Start with Windows
 - Gentle twinkle option (per-icon sparkle while revealed)
+- Optional desktop fog layer: a subtle desktop-only tint that clears around the cursor (opacity hard-capped at 25 %; off by default)
+- Optional brief icon show after Win+D (off by default)
 
 Settings save and apply automatically as you change them; there is no Save & Apply button.
 

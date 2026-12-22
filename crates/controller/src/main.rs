@@ -9,6 +9,7 @@ mod app;
 mod autostart;
 mod config_file;
 mod console;
+mod fog;
 mod guard;
 mod i18n;
 mod injector;

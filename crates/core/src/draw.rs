@@ -49,9 +49,41 @@ pub fn cursor_distance_shape(cursor: Option<Point>, rect: Rect, shape: u8) -> u3
     }
 }
 
-fn pct_to_alpha(pct: u32) -> u8 {
+pub fn pct_to_alpha(pct: u32) -> u8 {
     let pct = pct.min(100);
     ((pct * 255 + 50) / 100) as u8
+}
+
+/// How clear the fog layer is at `point` for a cursor at `cursor`: 0 = full fog, 100 = fully clear.
+///
+/// Mirrors the icon reveal so the fog hole and the icons agree: X-Ray clears fully inside `inner_radius_px` and
+/// fades back to full fog at `outer_radius_px` (same quadratic ease as the icon alpha); Flashlight clears fully
+/// inside `radius_px` and has a short soft edge.
+pub fn fog_clear_pct(config: &Config, cursor: Point, point: Point) -> u32 {
+    let origin = Rect::new(cursor.x, cursor.y, cursor.x, cursor.y);
+    let dist = (origin.distance_sq_shape(point, config.shape.index()) as f64).sqrt();
+    let ramp = |from: f64, to: f64| -> u32 {
+        if dist <= from {
+            100
+        } else if to <= from || dist >= to {
+            0
+        } else {
+            let t = (dist - from) / (to - from);
+            (100.0 * (1.0 - t * t)).round() as u32
+        }
+    };
+    match config.mode {
+        RevealMode::Xray => {
+            let inner = f64::from(config.inner_radius_px);
+            let outer = f64::from(config.outer_radius_px.max(config.inner_radius_px));
+            ramp(inner, outer)
+        }
+        RevealMode::Flashlight => {
+            let radius = f64::from(config.radius_px);
+            let feather = (radius * 0.25).max(24.0);
+            ramp(radius, radius + feather)
+        }
+    }
 }
 
 /// Opacity of items away from the cursor / at rest.
@@ -262,8 +294,34 @@ mod tests {
         };
         let far = target_alpha(&cfg, ItemState { distance_px: 100, ..Default::default() });
         let near = target_alpha(&cfg, ItemState { distance_px: 0, near_cursor: true, ..Default::default() });
-        assert!(far >= 25 && far <= 26, "far={far}"); // ~10%
+                assert!(far >= 25 && far <= 26, "far={far}"); // ~10%
         assert!(near >= 204 && near <= 204, "near={near}"); // 80%
         assert!(near > far);
+    }
+
+    #[test]
+    fn fog_hole_follows_the_reveal_settings() {
+        let cursor = Point::new(0, 0);
+        let xray = Config {
+            mode: RevealMode::Xray,
+            inner_radius_px: 20,
+            outer_radius_px: 100,
+            ..Config::default()
+        };
+        assert_eq!(fog_clear_pct(&xray, cursor, Point::new(0, 0)), 100);
+        assert_eq!(fog_clear_pct(&xray, cursor, Point::new(15, 0)), 100);
+        assert_eq!(fog_clear_pct(&xray, cursor, Point::new(100, 0)), 0);
+        assert_eq!(fog_clear_pct(&xray, cursor, Point::new(500, 0)), 0);
+        let mid = fog_clear_pct(&xray, cursor, Point::new(60, 0));
+        assert!(mid > 50 && mid < 100, "soft gradient inside the outer radius: {mid}");
+
+        let flash = Config {
+            mode: RevealMode::Flashlight,
+            radius_px: 160,
+            ..Config::default()
+        };
+        assert_eq!(fog_clear_pct(&flash, cursor, Point::new(150, 0)), 100);
+        assert_eq!(fog_clear_pct(&flash, cursor, Point::new(500, 0)), 0);
+        assert!(fog_clear_pct(&flash, cursor, Point::new(180, 0)) > 0, "short soft edge");
     }
 }

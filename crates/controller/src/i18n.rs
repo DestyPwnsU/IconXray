@@ -36,12 +36,16 @@ macro_rules! define_translations {
 
 define_translations! {
     TabHome => tab_home: "Home",
+    TabFineTune => tab_fine_tune: "Fine-tune",
     TabSettings => tab_settings: "Settings",
     TabAbout => tab_about: "About",
     TitleHome => title_home: "IconXray - Home",
+    TitleFineTune => title_fine_tune: "IconXray - Fine-tune",
     TitleSettings => title_settings: "IconXray - Settings",
     TitleAbout => title_about: "IconXray - About",
     HomeHeader => home_header: "Home - pick a preset, then fine-tune. Changes save automatically.",
+    FineTuneHeader => fine_tune_header: "Fine-tune - change any setting. Changes save automatically.",
+    HomeFineTune => home_fine_tune: "Fine-tune...",
     PresetXray => preset_xray: "X-Ray",
     PresetFlashlight => preset_flashlight: "Flashlight",
     PresetGhost => preset_ghost: "Ghost",
@@ -75,12 +79,18 @@ define_translations! {
     HideAfterIdle => hide_after_idle: "Hide after idle",
     TwinkleAmount => twinkle_amount: "Twinkle amount",
     TwinkleSpeed => twinkle_speed: "Twinkle speed",
+    FogOn => fog_on: "Desktop fog layer (desktop only)",
+    FogOpacity => fog_opacity: "Fog opacity",
+    FogColor => fog_color: "Fog color (#RRGGBB)",
     SettingsHeader => settings_header: "Settings - app behavior and shortcuts",
     Hotkey => hotkey: "Hotkey",
     StartWithWindows => start_with_windows: "Start with Windows",
     StartInTray => start_in_tray: "Start in tray on startup",
     KeepSelected => keep_selected: "Keep selected icons visible",
     RevealOverWindows => reveal_over_windows: "Reveal icons when cursor is over other windows",
+    PeekAfterShowDesktop => peek_after_show_desktop: "Show icons briefly after Win+D",
+    PeekOpacity => peek_opacity: "Brief visibility",
+    PeekDuration => peek_duration: "Show for",
     SettingsNote => settings_note: "Changes save automatically. Start in tray applies to Start with Windows; launching IconXray yourself always opens Home.",
     Language => language: "Language",
     LanguageSystem => language_system: "System default",
@@ -373,6 +383,7 @@ const DE: Strings = Strings {
     hotkey_unavailable: "Tastenkürzel \"{text}\" ist nicht verfügbar (von einem anderen Programm belegt?): {error}",
     startup_error: "IconXray konnte nicht gestartet werden.",
     already_running_unreachable: "IconXray läuft bereits, aber das Fenster konnte nicht erreicht werden.",
+    ..EN
 };
 
 const ES: Strings = Strings {
@@ -448,6 +459,7 @@ const ES: Strings = Strings {
     hotkey_unavailable: "el atajo \"{text}\" no está disponible (¿lo usa otro programa?): {error}",
     startup_error: "IconXray no pudo iniciarse.",
     already_running_unreachable: "IconXray ya está en ejecución, pero no se pudo acceder a su ventana.",
+    ..EN
 };
 
 const FR: Strings = Strings {
@@ -523,6 +535,7 @@ const FR: Strings = Strings {
     hotkey_unavailable: "le raccourci \"{text}\" est indisponible (utilisé par un autre programme ?) : {error}",
     startup_error: "IconXray n'a pas pu démarrer.",
     already_running_unreachable: "IconXray est déjà en cours d'exécution, mais sa fenêtre est inaccessible.",
+    ..EN
 };
 
 const PT_BR: Strings = Strings {
@@ -598,6 +611,7 @@ const PT_BR: Strings = Strings {
     hotkey_unavailable: "o atalho \"{text}\" está indisponível (usado por outro programa?): {error}",
     startup_error: "O IconXray não pôde ser iniciado.",
     already_running_unreachable: "O IconXray já está em execução, mas a janela não pôde ser acessada.",
+    ..EN
 };
 
 const IT: Strings = Strings {
@@ -673,6 +687,7 @@ const IT: Strings = Strings {
     hotkey_unavailable: "la scorciatoia \"{text}\" non è disponibile (usata da un altro programma?): {error}",
     startup_error: "Non è stato possibile avviare IconXray.",
     already_running_unreachable: "IconXray è già in esecuzione, ma la finestra non è raggiungibile.",
+    ..EN
 };
 
 const JA: Strings = Strings {
@@ -748,6 +763,7 @@ const JA: Strings = Strings {
     hotkey_unavailable: "ホットキー \"{text}\" は使用できません (他のアプリが使用中ですか？): {error}",
     startup_error: "IconXray を起動できませんでした。",
     already_running_unreachable: "IconXray はすでに実行中ですが、ウィンドウにアクセスできません。",
+    ..EN
 };
 
 const KO: Strings = Strings {
@@ -823,6 +839,7 @@ const KO: Strings = Strings {
     hotkey_unavailable: "단축키 \"{text}\"을(를) 사용할 수 없습니다 (다른 프로그램이 사용 중인가요?): {error}",
     startup_error: "IconXray를 시작할 수 없습니다.",
     already_running_unreachable: "IconXray가 이미 실행 중이지만 창에 접근할 수 없습니다.",
+    ..EN
 };
 
 const ZH_CN: Strings = Strings {
@@ -898,6 +915,7 @@ const ZH_CN: Strings = Strings {
     hotkey_unavailable: "快捷键 \"{text}\" 不可用（被其他程序占用？）：{error}",
     startup_error: "IconXray 无法启动。",
     already_running_unreachable: "IconXray 已在运行，但无法访问其窗口。",
+    ..EN
 };
 
 const ZH_TW: Strings = Strings {
@@ -973,6 +991,7 @@ const ZH_TW: Strings = Strings {
     hotkey_unavailable: "快速鍵 \"{text}\" 無法使用（被其他程式佔用？）：{error}",
     startup_error: "IconXray 無法啟動。",
     already_running_unreachable: "IconXray 已在執行，但無法存取其視窗。",
+    ..EN
 };
 
 const PL: Strings = Strings {
@@ -1048,6 +1067,7 @@ const PL: Strings = Strings {
     hotkey_unavailable: "skrót \"{text}\" jest niedostępny (używa go inny program?): {error}",
     startup_error: "Nie udało się uruchomić IconXray.",
     already_running_unreachable: "IconXray już działa, ale nie można uzyskać dostępu do jego okna.",
+    ..EN
 };
 
 const TR: Strings = Strings {
@@ -1123,6 +1143,7 @@ const TR: Strings = Strings {
     hotkey_unavailable: "\"{text}\" kısayolu kullanılamıyor (başka bir program kullanıyor olabilir mi?): {error}",
     startup_error: "IconXray başlatılamadı.",
     already_running_unreachable: "IconXray zaten çalışıyor, ancak penceresine erişilemiyor.",
+    ..EN
 };
 
 const VI: Strings = Strings {
@@ -1198,6 +1219,7 @@ const VI: Strings = Strings {
     hotkey_unavailable: "phím tắt \"{text}\" không khả dụng (do chương trình khác dùng?): {error}",
     startup_error: "Không thể khởi động IconXray.",
     already_running_unreachable: "IconXray đang chạy nhưng không thể truy cập cửa sổ.",
+    ..EN
 };
 
 const ID: Strings = Strings {
@@ -1273,6 +1295,7 @@ const ID: Strings = Strings {
     hotkey_unavailable: "pintasan \"{text}\" tidak tersedia (digunakan program lain?): {error}",
     startup_error: "IconXray tidak dapat dimulai.",
     already_running_unreachable: "IconXray sudah berjalan, tetapi jendelanya tidak dapat dijangkau.",
+    ..EN
 };
 
 const HI: Strings = Strings {
@@ -1348,6 +1371,7 @@ const HI: Strings = Strings {
     hotkey_unavailable: "शॉर्टकट \"{text}\" उपलब्ध नहीं है (दूसरे प्रोग्राम ने लिया?) : {error}",
     startup_error: "IconXray शुरू नहीं हो सका।",
     already_running_unreachable: "IconXray पहले से चल रहा है, पर विंडो तक नहीं पहुँचा जा सका।",
+    ..EN
 };
 
 const TH: Strings = Strings {
@@ -1423,6 +1447,7 @@ const TH: Strings = Strings {
     hotkey_unavailable: "ทางลัด \"{text}\" ใช้ไม่ได้ (โปรแกรมอื่นใช้อยู่หรือ?): {error}",
     startup_error: "เริ่ม IconXray ไม่ได้",
     already_running_unreachable: "IconXray กำลังทำงานอยู่ แต่เข้าถึงหน้าต่างไม่ได้",
+    ..EN
 };
 
 const AR: Strings = Strings {
@@ -1498,6 +1523,7 @@ const AR: Strings = Strings {
     hotkey_unavailable: "الاختصار \"{text}\" غير متاح (ربما يستخدمه برنامج آخر؟): {error}",
     startup_error: "تعذر بدء IconXray.",
     already_running_unreachable: "IconXray يعمل بالفعل، لكن لا يمكن الوصول إلى نافذته.",
+    ..EN
 };
 
 #[cfg(test)]
@@ -1538,6 +1564,6 @@ mod tests {
 
     #[test]
     fn key_count_matches_table() {
-        assert_eq!(KEY_COUNT, 72);
+        assert_eq!(KEY_COUNT, 82);
     }
 }
