@@ -93,6 +93,8 @@ pub struct Config {
     pub hide_after_idle_ms: u32,
     /// Selected icons are always drawn.
     pub always_show_selected: bool,
+    /// Track the cursor anywhere on screen, so icons near it reveal even when another window is in front.
+    pub reveal_over_windows: bool,
     /// Gentle opacity sparkle while icons are revealed.
     pub twinkle: bool,
     /// Twinkle amount (0-100). Higher = more visible pulse.
@@ -118,6 +120,7 @@ impl Default for Config {
             fade_fps: 60,
             hide_after_idle_ms: 1500,
             always_show_selected: true,
+            reveal_over_windows: true,
             twinkle: false,
             twinkle_strength_pct: 25,
             twinkle_speed_ms: 1400,
@@ -201,7 +204,10 @@ mod tests {
 
     #[test]
     fn fade_fps_is_clamped_and_converted_to_a_timer_interval() {
-        let at = |fade_fps| Config { fade_fps, ..Config::default() };
+        let at = |fade_fps| Config {
+            fade_fps,
+            ..Config::default()
+        };
         assert_eq!(at(60).frame_ms(), 16);
         assert_eq!(at(30).frame_ms(), 33);
         assert_eq!(at(0).sanitized().fade_fps, MIN_FADE_FPS);
@@ -217,7 +223,10 @@ mod tests {
         assert_eq!(c.radius_for_dpi(144), 240, "150 %");
         assert_eq!(c.radius_for_dpi(192), 320, "200 %");
         assert_eq!(c.radius_for_dpi(0), 160, "unknown DPI counts as 100 %");
-        let huge = Config { radius_px: u32::MAX, ..c };
+        let huge = Config {
+            radius_px: u32::MAX,
+            ..c
+        };
         assert_eq!(huge.radius_for_dpi(480), u32::MAX, "saturates instead of overflowing");
     }
 

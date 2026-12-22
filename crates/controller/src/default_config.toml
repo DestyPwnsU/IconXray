@@ -35,6 +35,10 @@ hide_after_idle_ms = 1500
 # Selected icons stay visible while the desktop is the active window.
 always_show_selected = true
 
+# Reveal icons based on the cursor position anywhere on screen, even while another
+# window is in front (the mouse does not have to be over the desktop background).
+reveal_over_windows = true
+
 # Global hotkey that toggles IconXray, e.g. "Ctrl+Shift+F12"; "" disables it.
 hotkey = "Ctrl+Alt+F"
 

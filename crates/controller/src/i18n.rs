@@ -80,6 +80,7 @@ define_translations! {
     StartWithWindows => start_with_windows: "Start with Windows",
     StartInTray => start_in_tray: "Start in tray on startup",
     KeepSelected => keep_selected: "Keep selected icons visible",
+    RevealOverWindows => reveal_over_windows: "Reveal icons when cursor is over other windows",
     SettingsNote => settings_note: "Changes save automatically. Start in tray applies to Start with Windows; launching IconXray yourself always opens Home.",
     Language => language: "Language",
     LanguageSystem => language_system: "System default",
@@ -153,8 +154,8 @@ impl Language {
 
     /// Config codes; index 0 is "follow Windows".
     pub const CODES: [&'static str; 18] = [
-        "auto", "en", "ar", "zh-cn", "zh-tw", "fr", "de", "hi", "id", "it", "ja", "ko", "pl", "pt-br", "es",
-        "th", "tr", "vi",
+        "auto", "en", "ar", "zh-cn", "zh-tw", "fr", "de", "hi", "id", "it", "ja", "ko", "pl", "pt-br", "es", "th",
+        "tr", "vi",
     ];
 
     pub fn code(self) -> &'static str {
@@ -254,10 +255,7 @@ pub fn code_for_index(index: usize) -> &'static str {
 
 pub fn index_for_code(code: &str) -> usize {
     let code = code.trim().to_ascii_lowercase().replace('_', "-");
-    Language::CODES
-        .iter()
-        .position(|c| *c == code)
-        .unwrap_or(0)
+    Language::CODES.iter().position(|c| *c == code).unwrap_or(0)
 }
 
 /// Label for a selector row: row 0 is "System default", the rest are native language names.
@@ -265,7 +263,9 @@ pub fn combo_label(lang: Language, index: usize) -> String {
     if index == 0 {
         tr(lang, Key::LanguageSystem).to_owned()
     } else {
-        Language::from_index(index).map(|l| l.label().to_owned()).unwrap_or_else(|| tr(lang, Key::LanguageSystem).to_owned())
+        Language::from_index(index)
+            .map(|l| l.label().to_owned())
+            .unwrap_or_else(|| tr(lang, Key::LanguageSystem).to_owned())
     }
 }
 
@@ -346,6 +346,7 @@ const DE: Strings = Strings {
     start_with_windows: "Mit Windows starten",
     start_in_tray: "Beim Start im Infobereich starten",
     keep_selected: "Ausgewählte Symbole sichtbar lassen",
+    reveal_over_windows: "Symbole anzeigen, wenn der Cursor über anderen Fenstern ist",
     settings_note: "Änderungen werden automatisch gespeichert. 'Im Infobereich starten' gilt für den Windows-Start; wenn Sie IconXray selbst starten, öffnet sich immer Start.",
     language: "Sprache",
     language_system: "Systemstandard",
@@ -372,7 +373,6 @@ const DE: Strings = Strings {
     hotkey_unavailable: "Tastenkürzel \"{text}\" ist nicht verfügbar (von einem anderen Programm belegt?): {error}",
     startup_error: "IconXray konnte nicht gestartet werden.",
     already_running_unreachable: "IconXray läuft bereits, aber das Fenster konnte nicht erreicht werden.",
-    ..EN
 };
 
 const ES: Strings = Strings {
@@ -421,6 +421,7 @@ const ES: Strings = Strings {
     start_with_windows: "Iniciar con Windows",
     start_in_tray: "Iniciar en la bandeja al arrancar",
     keep_selected: "Mantener visibles los iconos seleccionados",
+    reveal_over_windows: "Mostrar iconos cuando el cursor está sobre otras ventanas",
     settings_note: "Los cambios se guardan automáticamente. Iniciar en la bandeja afecta al inicio de Windows; al abrir IconXray tú mismo siempre se muestra Inicio.",
     language: "Idioma",
     language_system: "Predeterminado del sistema",
@@ -447,7 +448,6 @@ const ES: Strings = Strings {
     hotkey_unavailable: "el atajo \"{text}\" no está disponible (¿lo usa otro programa?): {error}",
     startup_error: "IconXray no pudo iniciarse.",
     already_running_unreachable: "IconXray ya está en ejecución, pero no se pudo acceder a su ventana.",
-    ..EN
 };
 
 const FR: Strings = Strings {
@@ -496,6 +496,7 @@ const FR: Strings = Strings {
     start_with_windows: "Démarrer avec Windows",
     start_in_tray: "Démarrer dans la zone de notification",
     keep_selected: "Garder les icônes sélectionnées visibles",
+    reveal_over_windows: "Afficher les icônes quand le curseur est sur d'autres fenêtres",
     settings_note: "Les modifications sont enregistrées automatiquement. Démarrer dans la zone de notification s'applique au démarrage de Windows ; lancer IconXray vous-même ouvre toujours Accueil.",
     language: "Langue",
     language_system: "Langue du système",
@@ -522,7 +523,6 @@ const FR: Strings = Strings {
     hotkey_unavailable: "le raccourci \"{text}\" est indisponible (utilisé par un autre programme ?) : {error}",
     startup_error: "IconXray n'a pas pu démarrer.",
     already_running_unreachable: "IconXray est déjà en cours d'exécution, mais sa fenêtre est inaccessible.",
-    ..EN
 };
 
 const PT_BR: Strings = Strings {
@@ -571,6 +571,7 @@ const PT_BR: Strings = Strings {
     start_with_windows: "Iniciar com o Windows",
     start_in_tray: "Iniciar na bandeja ao iniciar",
     keep_selected: "Manter ícones selecionados visíveis",
+    reveal_over_windows: "Mostrar ícones quando o cursor está sobre outras janelas",
     settings_note: "As alterações são salvas automaticamente. Iniciar na bandeja vale para o Windows; abrir o IconXray manualmente sempre mostra Início.",
     language: "Idioma",
     language_system: "Padrão do sistema",
@@ -597,7 +598,6 @@ const PT_BR: Strings = Strings {
     hotkey_unavailable: "o atalho \"{text}\" está indisponível (usado por outro programa?): {error}",
     startup_error: "O IconXray não pôde ser iniciado.",
     already_running_unreachable: "O IconXray já está em execução, mas a janela não pôde ser acessada.",
-    ..EN
 };
 
 const IT: Strings = Strings {
@@ -646,6 +646,7 @@ const IT: Strings = Strings {
     start_with_windows: "Avvia con Windows",
     start_in_tray: "Avvia nella barra delle applicazioni all'avvio",
     keep_selected: "Mantieni visibili le icone selezionate",
+    reveal_over_windows: "Mostra le icone quando il cursore è su altre finestre",
     settings_note: "Le modifiche vengono salvate automaticamente. Avvia nella barra delle applicazioni vale per l'avvio di Windows; aprire IconXray manualmente mostra sempre Home.",
     language: "Lingua",
     language_system: "Predefinita del sistema",
@@ -672,7 +673,6 @@ const IT: Strings = Strings {
     hotkey_unavailable: "la scorciatoia \"{text}\" non è disponibile (usata da un altro programma?): {error}",
     startup_error: "Non è stato possibile avviare IconXray.",
     already_running_unreachable: "IconXray è già in esecuzione, ma la finestra non è raggiungibile.",
-    ..EN
 };
 
 const JA: Strings = Strings {
@@ -721,6 +721,7 @@ const JA: Strings = Strings {
     start_with_windows: "Windows と一緒に起動",
     start_in_tray: "起動時にトレイで開始",
     keep_selected: "選択したアイコンを表示したままにする",
+    reveal_over_windows: "カーソルが他のウィンドウ上にあるときもアイコンを表示",
     settings_note: "変更は自動保存されます。トレイで開始は Windows 起動時に適用されます。IconXray を自分で起動した場合は常にホームを開きます。",
     language: "言語",
     language_system: "システムの既定",
@@ -747,7 +748,6 @@ const JA: Strings = Strings {
     hotkey_unavailable: "ホットキー \"{text}\" は使用できません (他のアプリが使用中ですか？): {error}",
     startup_error: "IconXray を起動できませんでした。",
     already_running_unreachable: "IconXray はすでに実行中ですが、ウィンドウにアクセスできません。",
-    ..EN
 };
 
 const KO: Strings = Strings {
@@ -796,6 +796,7 @@ const KO: Strings = Strings {
     start_with_windows: "Windows와 함께 시작",
     start_in_tray: "시작할 때 트레이에서 실행",
     keep_selected: "선택한 아이콘 계속 표시",
+    reveal_over_windows: "커서가 다른 창 위에 있을 때도 아이콘 표시",
     settings_note: "변경 내용은 자동으로 저장됩니다. 트레이에서 실행은 Windows 시작 시 적용됩니다. IconXray를 직접 실행하면 항상 홈을 엽니다.",
     language: "언어",
     language_system: "시스템 기본값",
@@ -822,7 +823,6 @@ const KO: Strings = Strings {
     hotkey_unavailable: "단축키 \"{text}\"을(를) 사용할 수 없습니다 (다른 프로그램이 사용 중인가요?): {error}",
     startup_error: "IconXray를 시작할 수 없습니다.",
     already_running_unreachable: "IconXray가 이미 실행 중이지만 창에 접근할 수 없습니다.",
-    ..EN
 };
 
 const ZH_CN: Strings = Strings {
@@ -871,6 +871,7 @@ const ZH_CN: Strings = Strings {
     start_with_windows: "开机启动",
     start_in_tray: "启动时驻留托盘",
     keep_selected: "保持选中图标可见",
+    reveal_over_windows: "光标位于其他窗口上方时也显示图标",
     settings_note: "更改会自动保存。“启动时驻留托盘”仅影响 Windows 启动；自己运行 IconXray 时始终打开主页。",
     language: "语言",
     language_system: "系统默认",
@@ -897,7 +898,6 @@ const ZH_CN: Strings = Strings {
     hotkey_unavailable: "快捷键 \"{text}\" 不可用（被其他程序占用？）：{error}",
     startup_error: "IconXray 无法启动。",
     already_running_unreachable: "IconXray 已在运行，但无法访问其窗口。",
-    ..EN
 };
 
 const ZH_TW: Strings = Strings {
@@ -946,6 +946,7 @@ const ZH_TW: Strings = Strings {
     start_with_windows: "開機啟動",
     start_in_tray: "啟動時進駐托盤",
     keep_selected: "保持選取的圖示可見",
+    reveal_over_windows: "游標位於其他視窗上方時也顯示圖示",
     settings_note: "變更會自動儲存。「啟動時進駐托盤」僅影響 Windows 啟動；自己執行 IconXray 時一律開啟首頁。",
     language: "語言",
     language_system: "系統預設",
@@ -972,7 +973,6 @@ const ZH_TW: Strings = Strings {
     hotkey_unavailable: "快速鍵 \"{text}\" 無法使用（被其他程式佔用？）：{error}",
     startup_error: "IconXray 無法啟動。",
     already_running_unreachable: "IconXray 已在執行，但無法存取其視窗。",
-    ..EN
 };
 
 const PL: Strings = Strings {
@@ -1021,6 +1021,7 @@ const PL: Strings = Strings {
     start_with_windows: "Uruchamiaj z Windows",
     start_in_tray: "Uruchamiaj w zasobniku przy starcie",
     keep_selected: "Zachowaj widoczność zaznaczonych ikon",
+    reveal_over_windows: "Pokazuj ikony, gdy kursor jest nad innymi oknami",
     settings_note: "Zmiany zapisują się automatycznie. Uruchamianie w zasobniku dotyczy startu Windows; samodzielne uruchomienie IconXray zawsze otwiera Start.",
     language: "Język",
     language_system: "Domyślny systemowy",
@@ -1047,7 +1048,6 @@ const PL: Strings = Strings {
     hotkey_unavailable: "skrót \"{text}\" jest niedostępny (używa go inny program?): {error}",
     startup_error: "Nie udało się uruchomić IconXray.",
     already_running_unreachable: "IconXray już działa, ale nie można uzyskać dostępu do jego okna.",
-    ..EN
 };
 
 const TR: Strings = Strings {
@@ -1096,6 +1096,7 @@ const TR: Strings = Strings {
     start_with_windows: "Windows ile başlat",
     start_in_tray: "Başlangıçta tepside başlat",
     keep_selected: "Seçili simgeleri görünür tut",
+    reveal_over_windows: "İmleç başka pencerelerin üzerindeyken simgeleri göster",
     settings_note: "Değişiklikler otomatik kaydedilir. Tepside başlat yalnızca Windows açılışında geçerlidir; IconXray'ı kendiniz açarsanız her zaman Ana Sayfa açılır.",
     language: "Dil",
     language_system: "Sistem varsayılanı",
@@ -1122,7 +1123,6 @@ const TR: Strings = Strings {
     hotkey_unavailable: "\"{text}\" kısayolu kullanılamıyor (başka bir program kullanıyor olabilir mi?): {error}",
     startup_error: "IconXray başlatılamadı.",
     already_running_unreachable: "IconXray zaten çalışıyor, ancak penceresine erişilemiyor.",
-    ..EN
 };
 
 const VI: Strings = Strings {
@@ -1171,6 +1171,7 @@ const VI: Strings = Strings {
     start_with_windows: "Khởi động cùng Windows",
     start_in_tray: "Khởi động trong khay hệ thống",
     keep_selected: "Giữ biểu tượng đã chọn hiển thị",
+    reveal_over_windows: "Hiển thị biểu tượng khi con trỏ ở trên cửa sổ khác",
     settings_note: "Thay đổi được lưu tự động. Khởi động trong khay chỉ áp dụng lúc Windows khởi động; tự chạy IconXray luôn mở Trang chủ.",
     language: "Ngôn ngữ",
     language_system: "Mặc định hệ thống",
@@ -1197,7 +1198,6 @@ const VI: Strings = Strings {
     hotkey_unavailable: "phím tắt \"{text}\" không khả dụng (do chương trình khác dùng?): {error}",
     startup_error: "Không thể khởi động IconXray.",
     already_running_unreachable: "IconXray đang chạy nhưng không thể truy cập cửa sổ.",
-    ..EN
 };
 
 const ID: Strings = Strings {
@@ -1246,6 +1246,7 @@ const ID: Strings = Strings {
     start_with_windows: "Mulai dengan Windows",
     start_in_tray: "Mulai di baki saat startup",
     keep_selected: "Biarkan ikon terpilih tetap terlihat",
+    reveal_over_windows: "Tampilkan ikon saat kursor berada di atas jendela lain",
     settings_note: "Perubahan disimpan otomatis. Mulai di baki hanya berlaku saat Windows mulai; menjalankan IconXray sendiri selalu membuka Beranda.",
     language: "Bahasa",
     language_system: "Default sistem",
@@ -1272,7 +1273,6 @@ const ID: Strings = Strings {
     hotkey_unavailable: "pintasan \"{text}\" tidak tersedia (digunakan program lain?): {error}",
     startup_error: "IconXray tidak dapat dimulai.",
     already_running_unreachable: "IconXray sudah berjalan, tetapi jendelanya tidak dapat dijangkau.",
-    ..EN
 };
 
 const HI: Strings = Strings {
@@ -1321,6 +1321,7 @@ const HI: Strings = Strings {
     start_with_windows: "Windows के साथ शुरू करें",
     start_in_tray: "स्टार्टअप पर ट्रे में शुरू करें",
     keep_selected: "चुने गए आइकॉन दिखते रखें",
+    reveal_over_windows: "कर्सर अन्य विंडो पर होने पर भी आइकन दिखाएँ",
     settings_note: "बदलाव अपने आप सेव होते हैं। ट्रे में शुरू केवल Windows स्टार्टअप पर लागू है; IconXray खुद चलाने पर हमेशा होम खुलता है।",
     language: "भाषा",
     language_system: "सिस्टम डिफ़ॉल्ट",
@@ -1347,7 +1348,6 @@ const HI: Strings = Strings {
     hotkey_unavailable: "शॉर्टकट \"{text}\" उपलब्ध नहीं है (दूसरे प्रोग्राम ने लिया?) : {error}",
     startup_error: "IconXray शुरू नहीं हो सका।",
     already_running_unreachable: "IconXray पहले से चल रहा है, पर विंडो तक नहीं पहुँचा जा सका।",
-    ..EN
 };
 
 const TH: Strings = Strings {
@@ -1396,6 +1396,7 @@ const TH: Strings = Strings {
     start_with_windows: "เริ่มกับ Windows",
     start_in_tray: "เริ่มในถาดเมื่อเริ่มต้นระบบ",
     keep_selected: "คงไอคอนที่เลือกให้มองเห็น",
+    reveal_over_windows: "แสดงไอคอนเมื่อเคอร์เซอร์อยู่เหนือหน้าต่างอื่น",
     settings_note: "การเปลี่ยนแปลงบันทึกอัตโนมัติ เริ่มในถาดเมื่อเริ่มต้นระบบใช้เฉพาะตอนเริ่ม Windows การเปิด IconXray เองจะแสดงหน้าแรกเสมอ",
     language: "ภาษา",
     language_system: "ค่าเริ่มต้นของระบบ",
@@ -1422,7 +1423,6 @@ const TH: Strings = Strings {
     hotkey_unavailable: "ทางลัด \"{text}\" ใช้ไม่ได้ (โปรแกรมอื่นใช้อยู่หรือ?): {error}",
     startup_error: "เริ่ม IconXray ไม่ได้",
     already_running_unreachable: "IconXray กำลังทำงานอยู่ แต่เข้าถึงหน้าต่างไม่ได้",
-    ..EN
 };
 
 const AR: Strings = Strings {
@@ -1471,6 +1471,7 @@ const AR: Strings = Strings {
     start_with_windows: "البدء مع Windows",
     start_in_tray: "البدء في شريط الإشعارات",
     keep_selected: "إبقاء الأيقونات المحددة مرئية",
+    reveal_over_windows: "إظهار الأيقونات عندما يكون المؤشر فوق نوافذ أخرى",
     settings_note: "تُحفظ التغييرات تلقائيًا. خيار البدء في شريط الإشعارات يخص بدء Windows فقط؛ فتح IconXray بنفسك يعرض الرئيسية دائمًا.",
     language: "اللغة",
     language_system: "افتراضي النظام",
@@ -1497,7 +1498,6 @@ const AR: Strings = Strings {
     hotkey_unavailable: "الاختصار \"{text}\" غير متاح (ربما يستخدمه برنامج آخر؟): {error}",
     startup_error: "تعذر بدء IconXray.",
     already_running_unreachable: "IconXray يعمل بالفعل، لكن لا يمكن الوصول إلى نافذته.",
-    ..EN
 };
 
 #[cfg(test)]
@@ -1518,19 +1518,26 @@ mod tests {
 
     #[test]
     fn missing_translations_fall_back_to_english() {
-        const PARTIAL: Strings = Strings { tab_home: "Inicio", ..EN };
+        const PARTIAL: Strings = Strings {
+            tab_home: "Inicio",
+            ..EN
+        };
         assert_eq!(PARTIAL.tab_home, "Inicio");
         assert_eq!(PARTIAL.tab_about, EN.tab_about);
     }
 
     #[test]
     fn format_replaces_placeholders() {
-        let text = format(Language::En, Key::HotkeyInvalid, &[("text", "Ctrl+Q"), ("error", "taken")]);
+        let text = format(
+            Language::En,
+            Key::HotkeyInvalid,
+            &[("text", "Ctrl+Q"), ("error", "taken")],
+        );
         assert_eq!(text, "\"Ctrl+Q\" is not a valid hotkey: taken");
     }
 
     #[test]
     fn key_count_matches_table() {
-        assert_eq!(KEY_COUNT, 71);
+        assert_eq!(KEY_COUNT, 72);
     }
 }

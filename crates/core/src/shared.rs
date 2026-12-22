@@ -3,7 +3,7 @@
 use crate::config::{Config, RevealMode};
 
 /// Bump when the field layout of [`SharedConfig`] changes.
-pub const LAYOUT_VERSION: u32 = 5;
+pub const LAYOUT_VERSION: u32 = 6;
 
 /// The `#[repr(C)]` struct stored in the `Local\IconXray.Config.v1` mapping.
 ///
@@ -35,9 +35,11 @@ pub struct SharedConfig {
     pub twinkle_speed_ms: u32,
     // v5+
     pub shape: u32, // 0 circle,1 square,2 diamond,3 triangle,4 star
+    // v6+
+    pub reveal_over_windows: u32,
 }
 
-const _: () = assert!(size_of::<SharedConfig>() == 20 * 4);
+const _: () = assert!(size_of::<SharedConfig>() == 21 * 4);
 
 /// The block was written by an incompatible build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +75,10 @@ impl SharedConfig {
             fade: c.fade.into(),
             controller_pid,
             fade_fps: c.fade_fps,
-            mode: match c.mode { RevealMode::Xray => 0, RevealMode::Flashlight => 1 },
+            mode: match c.mode {
+                RevealMode::Xray => 0,
+                RevealMode::Flashlight => 1,
+            },
             inner_radius_px: c.inner_radius_px,
             outer_radius_px: c.outer_radius_px,
             max_opacity_pct: c.max_opacity_pct,
@@ -87,6 +92,7 @@ impl SharedConfig {
                 crate::config::RevealShape::Triangle => 3,
                 crate::config::RevealShape::Star => 4,
             },
+            reveal_over_windows: c.reveal_over_windows.into(),
         }
     }
 
@@ -99,7 +105,11 @@ impl SharedConfig {
         }
         Ok(Config {
             enabled: self.enabled != 0,
-            mode: if self.mode == 1 { RevealMode::Flashlight } else { RevealMode::Xray },
+            mode: if self.mode == 1 {
+                RevealMode::Flashlight
+            } else {
+                RevealMode::Xray
+            },
             radius_px: self.radius_px,
             inner_radius_px: self.inner_radius_px,
             outer_radius_px: self.outer_radius_px,
@@ -111,6 +121,7 @@ impl SharedConfig {
             fade_fps: self.fade_fps,
             hide_after_idle_ms: self.hide_after_idle_ms,
             always_show_selected: self.always_show_selected != 0,
+            reveal_over_windows: self.reveal_over_windows != 0,
             twinkle: self.twinkle != 0,
             twinkle_strength_pct: self.twinkle_strength_pct,
             twinkle_speed_ms: self.twinkle_speed_ms,
@@ -147,6 +158,7 @@ mod tests {
             fade_fps: 30,
             hide_after_idle_ms: 0,
             always_show_selected: false,
+            reveal_over_windows: false,
             twinkle: true,
             twinkle_strength_pct: 40,
             twinkle_speed_ms: 900,

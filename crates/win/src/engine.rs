@@ -48,6 +48,9 @@ use crate::{dpi, listview};
 /// Poll interval for "mouse button released" while a drag runs.
 const DRAG_POLL_MS: u32 = 50;
 
+/// Poll interval for the cursor position while `reveal_over_windows` is on and nothing is animating.
+const GLOBAL_POLL_MS: u32 = 33;
+
 /// Set after a caught panic. Process-wide and permanent for this DLL instance.
 static DISABLED: AtomicBool = AtomicBool::new(false);
 
@@ -138,6 +141,10 @@ impl Session {
         } else if self.config.twinkle && self.cursor.is_some() && !self.idle_applied {
             // Gentle periodic refresh so twinkle animates while revealed.
             Some(self.config.frame_ms().max(50))
+        } else if self.config.reveal_over_windows && self.config.idle_opacity_pct < self.config.max_opacity_pct {
+            // Light cursor check so icons can reveal even when another window is in front. When the opacity
+            // range is flat (rest == reveal) the cursor cannot change anything, so no timer is needed.
+            Some(GLOBAL_POLL_MS)
         } else {
             self.idle_countdown_ms()
         }
@@ -641,11 +648,21 @@ fn on_mouse_move(lv: HWND, lp: LPARAM) {
 }
 
 fn on_mouse_leave(lv: HWND) {
-    with_session(|s| {
-        s.cursor = None;
+    let keep_cursor = with_session(|s| {
         s.tracking_leave = false;
-    });
-    refresh(lv, false, false);
+        if s.config.reveal_over_windows {
+            // The cursor left the desktop surface (onto a window or the taskbar). Keep tracking it with the
+            // global cursor timer instead of treating it as gone.
+            true
+        } else {
+            s.cursor = None;
+            false
+        }
+    })
+    .unwrap_or(false);
+    if !keep_cursor {
+        refresh(lv, false, false);
+    }
 }
 
 fn on_begin_drag(lv: HWND) {
@@ -679,23 +696,31 @@ fn on_anim_timer(lv: HWND) {
     // only if something still needs it, so Explorer is not woken while the mouse is still.
     // SAFETY: same-thread window; the timer is ours.
     let _ = unsafe { KillTimer(Some(lv), ANIM_TIMER_ID) };
+    let cursor_moved = poll_global_cursor(lv);
     let Some((dragging, idle_changed, needs_refresh, twinkle_active)) = with_session(|s| {
         s.timer_ms = None;
         let twinkle_active = s.config.twinkle && s.cursor.is_some() && !s.idle_applied && !s.dragging;
-        (s.dragging, s.is_idle_now() != s.idle_applied, s.needs_refresh, twinkle_active)
+        (
+            s.dragging,
+            s.is_idle_now() != s.idle_applied,
+            s.needs_refresh,
+            twinkle_active,
+        )
     }) else {
         return;
     };
     if dragging && !mouse_buttons_down() {
         end_drag(lv);
-    } else if idle_changed || needs_refresh || twinkle_active {
+    } else if idle_changed || needs_refresh || twinkle_active || cursor_moved {
         // Twinkle updates targets over time, so recompute while active.
         refresh(lv, false, false);
     }
     step_fades(lv);
     // Keep twinkle animating.
     if twinkle_active {
-        with_session(|s| { s.needs_refresh = true; });
+        with_session(|s| {
+            s.needs_refresh = true;
+        });
     }
     schedule(lv, true);
 }
@@ -721,6 +746,8 @@ fn on_reload(lv: HWND) {
     match config {
         Ok(config) => {
             with_session(|s| s.config = config);
+            // Re-read the cursor under the new rules (e.g. global tracking switched on or off).
+            sync_cursor(lv);
             refresh(lv, true, false);
             dlog!("reloaded config {config:?}");
         }
@@ -862,14 +889,51 @@ fn sync_cursor(lv: HWND) {
 }
 
 fn cursor_over(lv: HWND) -> Option<Point> {
+    let global = with_session(|s| s.config.reveal_over_windows).unwrap_or(false);
     let mut p = POINT::default();
     // SAFETY: out-pointer to a local.
     unsafe { GetCursorPos(&mut p) }.ok()?;
-    // SAFETY: plain window queries.
-    if unsafe { WindowFromPoint(p) } != lv || !unsafe { ScreenToClient(lv, &mut p) }.as_bool() {
+    // With global tracking the cursor counts anywhere; otherwise it must be over the ListView itself.
+    if !global {
+        // SAFETY: plain window queries.
+        if unsafe { WindowFromPoint(p) } != lv {
+            return None;
+        }
+    }
+    // SAFETY: plain window query; the point is converted to ListView client coordinates.
+    if !unsafe { ScreenToClient(lv, &mut p) }.as_bool() {
         return None;
     }
     Some(Point::new(p.x, p.y))
+}
+
+/// When global tracking is on, samples the real cursor position (anywhere on screen) and updates the session
+/// if it moved. Returns true when the cursor changed. One cheap `GetCursorPos` call when nothing happened.
+fn poll_global_cursor(lv: HWND) -> bool {
+    let on = with_session(|s| s.config.reveal_over_windows).unwrap_or(false);
+    if !on {
+        return false;
+    }
+    let mut p = POINT::default();
+    // SAFETY: out-pointer to a local.
+    if unsafe { GetCursorPos(&mut p) }.is_err() {
+        return false;
+    }
+    // SAFETY: plain window query; coordinates can be outside the ListView and still map to a client point.
+    if !unsafe { ScreenToClient(lv, &mut p) }.as_bool() {
+        return false;
+    }
+    let now = Point::new(p.x, p.y);
+    with_session(|s| {
+        if s.cursor != Some(now) {
+            s.cursor = Some(now);
+            s.last_move = Some(Instant::now());
+            true
+        } else {
+            false
+        }
+    })
+    .unwrap_or(false)
 }
 
 fn track_leave(lv: HWND) {

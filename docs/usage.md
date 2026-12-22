@@ -37,7 +37,7 @@ tool off. Clicking a notification opens the log folder.
 ## What you should see
 
 - Icons within the radius of the cursor fade in; the others fade out.
-- Moving the cursor off the desktop (onto a window or the taskbar) fades all icons out.
+- With **Reveal icons when cursor is over other windows** on (default), the cursor is tracked anywhere on screen: icons near it can reveal even when the mouse is over another window or the taskbar. Turn the option off in Settings to fade all icons out whenever the cursor leaves the desktop background. Icons that are covered by a window still reveal behind it; you just cannot see them.
 - After the mouse rests for `hide_after_idle_ms` (1.5 s by default), the lit icons fade out too; moving again
   brings them back.
 - While you work on the desktop, selected icons (click, Ctrl+A, Shift+arrows), the icon being renamed (F2) and

@@ -24,6 +24,7 @@ original is kept. The settings window saves changes as soon as you make them, so
 | `fade_fps` | `60` | Animation frame rate (10–100) |
 | `hide_after_idle_ms` | `1500` | Hide revealed icons after the mouse rests; `0` keeps them revealed |
 | `always_show_selected` | `true` | Keep selected icons visible while the desktop is active |
+| `reveal_over_windows` | `true` | Track the cursor anywhere on screen, so icons near it reveal even when another window is in front. While on, the hook reads the cursor position about 30 times a second when nothing is animating |
 | `hotkey` | `"Ctrl+Alt+F"` | Global toggle hotkey; `""` disables it |
 | `twinkle` | `false` | Gentle per-icon sparkle while revealed |
 | `twinkle_strength` | `25` | Twinkle amount, in percent |

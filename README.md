@@ -62,7 +62,7 @@ Legacy Desktop Flashlight config is migrated when found (the original file is ke
 
 ## Known limits
 
-- Reveal currently triggers when the cursor is over the desktop background (not when hovering over foreground app windows). This is a current design/implementation limitation being evaluated.
+- Reveal tracks the cursor anywhere on screen by default, so icons near the cursor reveal even when another window is in front. Turn off **Reveal icons when cursor is over other windows** in Settings to reveal only while the cursor is over the desktop background.
 - This tool hooks Explorer's desktop icon ListView (inside Explorer). That is inherently invasive.
 
 ## Safety / recovery

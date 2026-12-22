@@ -81,12 +81,15 @@ Each icon has a current and a target alpha. A timer steps all fades by the real 
 
 ## Timing and CPU use
 
-All work is driven by events on Explorer's desktop thread; there is no polling:
+Most work is driven by events on Explorer's desktop thread. The one exception is the optional global cursor check
+(`reveal_over_windows`, on by default), which reads the cursor position on a light timer so icons near the cursor can
+reveal even when another window is in front:
 
 | Situation | Work |
 | --- | --- |
-| Mouse over another window or a game | None; the desktop receives no mouse messages |
-| Mouse still on the desktop, no fade running | None; the animation timer is stopped |
+| Mouse over another window or a game, global cursor tracking off | None; the desktop receives no mouse messages |
+| Mouse anywhere on screen, global cursor tracking on, nothing animating | About 30 cheap `GetCursorPos` reads per second (33 ms timer); no refresh or repaint unless the position changed. Skipped while the opacity range is flat (rest visibility equals reveal visibility) |
+| Mouse still on the desktop, no fade running, global cursor tracking off | None; the animation timer is stopped |
 | Mouse moving over the desktop | At most one recomputation per frame, however fast the mouse reports |
 | Icons fading | Explorer repaints the fading icons at `fade_fps` |
 | Always (inside Explorer) | A 2-second check that `flashlight.exe` is still running, and one number comparison per message the desktop thread receives |

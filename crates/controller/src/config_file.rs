@@ -25,6 +25,8 @@ pub struct FileConfig {
     pub fade_fps: u32,
     pub hide_after_idle_ms: u32,
     pub always_show_selected: bool,
+    /// Track the cursor anywhere on screen (reveal icons near it even over other windows).
+    pub reveal_over_windows: bool,
     pub hotkey: String,
     pub twinkle: bool,
     pub twinkle_strength: u32,
@@ -56,6 +58,7 @@ impl Default for FileConfig {
             fade_fps: c.fade_fps,
             hide_after_idle_ms: c.hide_after_idle_ms,
             always_show_selected: c.always_show_selected,
+            reveal_over_windows: c.reveal_over_windows,
             hotkey: "Ctrl+Alt+F".to_owned(),
             twinkle: c.twinkle,
             twinkle_strength: c.twinkle_strength_pct,
@@ -90,6 +93,7 @@ impl FileConfig {
             fade_fps: self.fade_fps,
             hide_after_idle_ms: self.hide_after_idle_ms,
             always_show_selected: self.always_show_selected,
+            reveal_over_windows: self.reveal_over_windows,
             twinkle: self.twinkle,
             twinkle_strength_pct: self.twinkle_strength,
             twinkle_speed_ms: self.twinkle_speed_ms,
@@ -130,16 +134,34 @@ fn migrate_legacy_text(text: &str) -> Option<String> {
     cfg.outer_radius = radius.max(cfg.inner_radius);
     cfg.idle_opacity = idle.min(100);
     cfg.max_opacity = 100;
-    if let Some(v) = tbl.get("enabled").and_then(|v| v.as_bool()) { cfg.enabled = v; }
-    if let Some(v) = tbl.get("fade").and_then(|v| v.as_bool()) { cfg.fade = v; }
-    if let Some(v) = tbl.get("fade_in_ms").and_then(|v| v.as_integer()) { cfg.fade_in_ms = v.max(0) as u32; }
-    if let Some(v) = tbl.get("fade_out_ms").and_then(|v| v.as_integer()) { cfg.fade_out_ms = v.max(0) as u32; }
-    if let Some(v) = tbl.get("fade_fps").and_then(|v| v.as_integer()) { cfg.fade_fps = v.max(0) as u32; }
-    if let Some(v) = tbl.get("hide_after_idle_ms").and_then(|v| v.as_integer()) { cfg.hide_after_idle_ms = v.max(0) as u32; }
-    if let Some(v) = tbl.get("always_show_selected").and_then(|v| v.as_bool()) { cfg.always_show_selected = v; }
-    if let Some(v) = tbl.get("hotkey").and_then(|v| v.as_str()) { cfg.hotkey = v.to_owned(); }
+    if let Some(v) = tbl.get("enabled").and_then(|v| v.as_bool()) {
+        cfg.enabled = v;
+    }
+    if let Some(v) = tbl.get("fade").and_then(|v| v.as_bool()) {
+        cfg.fade = v;
+    }
+    if let Some(v) = tbl.get("fade_in_ms").and_then(|v| v.as_integer()) {
+        cfg.fade_in_ms = v.max(0) as u32;
+    }
+    if let Some(v) = tbl.get("fade_out_ms").and_then(|v| v.as_integer()) {
+        cfg.fade_out_ms = v.max(0) as u32;
+    }
+    if let Some(v) = tbl.get("fade_fps").and_then(|v| v.as_integer()) {
+        cfg.fade_fps = v.max(0) as u32;
+    }
+    if let Some(v) = tbl.get("hide_after_idle_ms").and_then(|v| v.as_integer()) {
+        cfg.hide_after_idle_ms = v.max(0) as u32;
+    }
+    if let Some(v) = tbl.get("always_show_selected").and_then(|v| v.as_bool()) {
+        cfg.always_show_selected = v;
+    }
+    if let Some(v) = tbl.get("hotkey").and_then(|v| v.as_str()) {
+        cfg.hotkey = v.to_owned();
+    }
     // Preserve unknown legacy comments not possible; emit clean config.
-    let mut out = String::from("# IconXray settings (migrated from Desktop Flashlight).\n# Review values in Settings. Original file was kept.\n\n");
+    let mut out = String::from(
+        "# IconXray settings (migrated from Desktop Flashlight).\n# Review values in Settings. Original file was kept.\n\n",
+    );
     out.push_str(&toml::to_string_pretty(&cfg).ok()?);
     Some(out)
 }
@@ -157,10 +179,16 @@ pub fn load_or_create(path: &Path) -> Result<FileConfig> {
                 }
                 let legacy_text = std::fs::read_to_string(&legacy).unwrap_or_default();
                 if let Some(migrated) = migrate_legacy_text(&legacy_text) {
-                    std::fs::write(path, migrated).with_context(|| format!("migrating legacy config {}", legacy.display()))?;
-                    log::info!("Migrated legacy Desktop Flashlight config from {} to {}", legacy.display(), path.display());
+                    std::fs::write(path, migrated)
+                        .with_context(|| format!("migrating legacy config {}", legacy.display()))?;
+                    log::info!(
+                        "Migrated legacy Desktop Flashlight config from {} to {}",
+                        legacy.display(),
+                        path.display()
+                    );
                 } else {
-                    std::fs::copy(&legacy, path).with_context(|| format!("migrating legacy config {}", legacy.display()))?;
+                    std::fs::copy(&legacy, path)
+                        .with_context(|| format!("migrating legacy config {}", legacy.display()))?;
                     log::info!("Copied legacy config from {} to {}", legacy.display(), path.display());
                 }
             }
@@ -218,6 +246,18 @@ hotkey = "Ctrl+Alt+X"
         assert_eq!(c.core().radius_px, 90);
         assert!(c.enabled);
         assert_eq!(c.language, "auto");
+    }
+
+    #[test]
+    fn reveal_over_windows_defaults_on_and_can_be_disabled() {
+        assert!(FileConfig::default().reveal_over_windows);
+        assert!(FileConfig::parse("").unwrap().core().reveal_over_windows);
+        assert!(
+            !FileConfig::parse("reveal_over_windows = false")
+                .unwrap()
+                .core()
+                .reveal_over_windows
+        );
     }
 
     #[test]
