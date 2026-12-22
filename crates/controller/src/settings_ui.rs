@@ -187,10 +187,10 @@ unsafe fn create_window(parent: HWND, config_path: std::path::PathBuf, cfg: File
     label(hwnd, font, i18n::tr(lang, Key::HomeHeader), lx, y, 680, 20, ID_LBL_HDR);
     y += 24;
     button(hwnd, font, ID_PRESET_XRAY, i18n::tr(lang, Key::PresetXray), lx, y, 90, 28);
-    button(hwnd, font, ID_PRESET_FLASHLIGHT, i18n::tr(lang, Key::PresetFlashlight), lx + 98, y, 100, 28);
-    button(hwnd, font, ID_PRESET_GHOST, i18n::tr(lang, Key::PresetGhost), lx + 206, y, 80, 28);
-    button(hwnd, font, ID_PRESET_TWINKLE, i18n::tr(lang, Key::PresetTwinkle), lx + 294, y, 90, 28);
-    button(hwnd, font, ID_PRESET_PINPOINT, i18n::tr(lang, Key::PresetPinpoint), lx + 392, y, 120, 28);
+    button(hwnd, font, ID_PRESET_FLASHLIGHT, i18n::tr(lang, Key::PresetFlashlight), lx + 98, y, 120, 28);
+    button(hwnd, font, ID_PRESET_GHOST, i18n::tr(lang, Key::PresetGhost), lx + 226, y, 100, 28);
+    button(hwnd, font, ID_PRESET_TWINKLE, i18n::tr(lang, Key::PresetTwinkle), lx + 334, y, 110, 28);
+    button(hwnd, font, ID_PRESET_PINPOINT, i18n::tr(lang, Key::PresetPinpoint), lx + 452, y, 180, 28);
     y += 32;
     label(hwnd, font, preset_desc(lang, 0), lx, y, 680, 34, ID_PRESET_DESC);
     y += 38;
