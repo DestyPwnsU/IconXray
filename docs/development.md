@@ -55,5 +55,5 @@ Rules for changes to code that runs inside Explorer (`crates/win`, `crates/hook`
 
 ## Assets
 
-The app icon is in `assets/icon/`: SVG sources, rendered PNGs, `flashlight.ico` and a preview. Its README has the
-exact commands to regenerate them.
+The app icon is in `assets/icon/`: SVG sources, rendered PNGs, `iconxray.ico`, the bundled Barlow font (SIL OFL
+1.1) and a preview. Its README has the exact commands to regenerate them.

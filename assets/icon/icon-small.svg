@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>IconXray (small-size variant)</title>
+  <defs>
+    <clipPath id="tile">
+      <rect x="13" y="13" width="230" height="230" rx="52"/>
+    </clipPath>
+  </defs>
+  <!-- Simplified mark for 16-24 px: big I on black, big X on white -->
+  <g clip-path="url(#tile)">
+    <rect x="13" y="13" width="230" height="115" fill="#0B0D12"/>
+    <rect x="13" y="128" width="230" height="115" fill="#FFFFFF"/>
+    <text x="113.375" y="109" font-family="Barlow" font-weight="800" font-size="110" fill="#FFFFFF">I</text>
+    <text x="92.5" y="224" font-family="Barlow" font-weight="800" font-size="110" fill="#0B0D12">X</text>
+  </g>
+</svg>

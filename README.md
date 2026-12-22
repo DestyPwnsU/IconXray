@@ -78,5 +78,6 @@ Legacy Desktop Flashlight config is migrated when found (the original file is ke
 - Based on **Desktop Flashlight** by **LeagueRaINi**: https://github.com/LeagueRaINi/desktop-flashlight
 - Licensed under the MIT License. See [LICENSE](LICENSE).
 - Original copyright notice is preserved in [LICENSE](LICENSE).
+- Icon font: Barlow ExtraBold (SIL OFL 1.1). See [assets/icon/fonts/OFL.txt](assets/icon/fonts/OFL.txt).
 
 If you redistribute this project or substantial portions of it, keep the MIT copyright and license notice.

@@ -10,5 +10,5 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=flashlight.rc");
-    println!("cargo:rerun-if-changed=../../assets/icon/flashlight.ico");
+    println!("cargo:rerun-if-changed=../../assets/icon/iconxray.ico");
 }
