@@ -86,6 +86,20 @@ pub fn fog_clear_pct(config: &Config, cursor: Point, point: Point) -> u32 {
     }
 }
 
+/// True when `point` lies on the visible boundary ring of the reveal shape around `cursor`.
+///
+/// The ring follows the same shape metric as the fog hole and icon reveal: X-Ray uses the outer radius, Flashlight
+/// uses its radius. Width is fixed in physical pixels so the halo stays a thin cue, never a big overlay.
+pub fn halo_ring(config: &Config, cursor: Point, point: Point) -> bool {
+    let origin = Rect::new(cursor.x, cursor.y, cursor.x, cursor.y);
+    let dist = (origin.distance_sq_shape(point, config.shape.index()) as f64).sqrt();
+    let boundary = match config.mode {
+        RevealMode::Xray => f64::from(config.outer_radius_px.max(config.inner_radius_px)),
+        RevealMode::Flashlight => f64::from(config.radius_px),
+    };
+    (dist - boundary).abs() <= f64::from(crate::config::HALO_HALF_WIDTH_PX)
+}
+
 /// Opacity of items away from the cursor / at rest.
 /// Note: fade controls animation, not the target opacity. Min/max opacity caps still apply.
 pub fn idle_alpha(config: &Config) -> u8 {
@@ -297,6 +311,38 @@ mod tests {
                 assert!(far >= 25 && far <= 26, "far={far}"); // ~10%
         assert!(near >= 204 && near <= 204, "near={near}"); // 80%
         assert!(near > far);
+    }
+
+    #[test]
+    fn halo_ring_sits_on_the_reveal_boundary() {
+        let cursor = Point::new(0, 0);
+        let xray = Config {
+            mode: RevealMode::Xray,
+            inner_radius_px: 20,
+            outer_radius_px: 100,
+            ..Config::default()
+        };
+        assert!(halo_ring(&xray, cursor, Point::new(100, 0)));
+        assert!(halo_ring(&xray, cursor, Point::new(0, 99)));
+        assert!(!halo_ring(&xray, cursor, Point::new(0, 0)));
+        assert!(!halo_ring(&xray, cursor, Point::new(150, 0)));
+        let flash = Config {
+            mode: RevealMode::Flashlight,
+            radius_px: 160,
+            ..Config::default()
+        };
+        assert!(halo_ring(&flash, cursor, Point::new(160, 0)));
+        assert!(!halo_ring(&flash, cursor, Point::new(80, 0)));
+        let square = Config {
+            mode: RevealMode::Flashlight,
+            shape: crate::config::RevealShape::Square,
+            radius_px: 160,
+            ..Config::default()
+        };
+        assert!(halo_ring(&square, cursor, Point::new(140, 160)), "top edge");
+        assert!(halo_ring(&square, cursor, Point::new(160, 100)), "right edge");
+        assert!(!halo_ring(&square, cursor, Point::new(100, 100)), "inside the square");
+        assert!(!halo_ring(&square, cursor, Point::new(190, 190)), "outside the square");
     }
 
     #[test]

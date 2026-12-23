@@ -52,6 +52,8 @@ twinkle_speed_ms = 1400
 # Desktop fog layer: a subtle colored layer over the desktop (never over normal windows)
 # that clears around the cursor. Off by default. Opacity is hard-capped at 25.
 fog = false
+# Optional thin ring around the cursor that shows the reveal shape and size (works with or without fog).
+halo = false
 # Fog color as #RRGGBB.
 fog_color = "#000000"
 # Fog opacity in percent (1-25; values above 25 are clamped to 25).

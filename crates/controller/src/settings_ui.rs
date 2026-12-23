@@ -25,6 +25,7 @@ use flashlight_core::config::{FOG_OPACITY_MAX_PCT, FOG_OPACITY_MIN_PCT};
 
 use crate::config_file::{self, FileConfig};
 use crate::i18n::{self, Key};
+use crate::presets::{self, CustomPreset};
 
 pub const WM_SETTINGS_SAVED: u32 = WM_APP + 40;
 
@@ -45,11 +46,20 @@ const ID_TAB_FINETUNE: i32 = 93;
 const ID_HOME_FINETUNE: i32 = 139;
 const ID_LBL_FINETUNE_HDR: i32 = 323;
 const ID_FOG: i32 = 125;
+const ID_HALO: i32 = 142;
+const ID_CUSTOM_NAME: i32 = 143;
+const ID_CUSTOM_LIST: i32 = 144;
+const ID_CUSTOM_SAVE: i32 = 145;
+const ID_CUSTOM_APPLY: i32 = 146;
+const ID_CUSTOM_DELETE: i32 = 147;
+const ID_CUSTOM_RENAME: i32 = 148;
 const ID_FOG_OPACITY: i32 = 126;
 const ID_FOG_COLOR: i32 = 127;
 const ID_PEEK: i32 = 128;
 const ID_PEEK_OPACITY: i32 = 129;
 const ID_PEEK_MS: i32 = 141;
+const ID_LBL_CUSTOM: i32 = 328;
+const ID_LBL_CUSTOM_NAME: i32 = 329;
 const ID_LBL_FOG_OPACITY_NAME: i32 = 324;
 const ID_LBL_FOG_COLOR: i32 = 325;
 const ID_LBL_PEEK_OPACITY_NAME: i32 = 326;
@@ -323,6 +333,19 @@ unsafe fn create_window(
         160,
         30,
     );
+
+    // ---- Home: custom presets saved on this PC ------------------------------------------------------------
+    y += 42;
+    label(hwnd, font, i18n::tr(lang, Key::CustomPresets), lx, y, 680, 20, ID_LBL_CUSTOM);
+    y += 24;
+    label(hwnd, font, i18n::tr(lang, Key::CustomName), lx, y + 4, 100, 20, ID_LBL_CUSTOM_NAME);
+    edit_text(hwnd, font, ID_CUSTOM_NAME, lx + 106, y, 140, 24, "");
+    button(hwnd, font, ID_CUSTOM_SAVE, i18n::tr(lang, Key::CustomSave), lx + 256, y, 130, 26);
+    button(hwnd, font, ID_CUSTOM_RENAME, i18n::tr(lang, Key::CustomRename), lx + 394, y, 110, 26);
+    button(hwnd, font, ID_CUSTOM_DELETE, i18n::tr(lang, Key::CustomDelete), lx + 512, y, 110, 26);
+    y += 34;
+    combo(hwnd, font, ID_CUSTOM_LIST, lx, y, 300, 200);
+    button(hwnd, font, ID_CUSTOM_APPLY, i18n::tr(lang, Key::CustomApply), lx + 310, y - 1, 110, 26);
 
     // ---- Fine-tune panel: every control in one place ------------------------------------------------------
     let mut y = panel_y;
@@ -616,9 +639,20 @@ unsafe fn create_window(
         i18n::tr(lang, Key::FogOn),
         lx,
         y,
-        400,
+        230,
         22,
         cfg.fog,
+    );
+    checkbox(
+        hwnd,
+        font,
+        ID_HALO,
+        i18n::tr(lang, Key::HaloOn),
+        cx,
+        y,
+        280,
+        22,
+        cfg.halo,
     );
     y += rh;
     slider_row(
@@ -843,7 +877,7 @@ unsafe fn create_window(
     label(
         hwnd,
         font,
-        i18n::tr(lang, Key::AboutStatus),
+        &about_status_text(lang),
         lx,
         ay,
         680,
@@ -906,6 +940,7 @@ unsafe fn create_window(
         ID_LBL_FOOTER_TIP,
     );
 
+    reload_custom_combo(hwnd, Some(0));
     set_tab(hwnd, tab);
     let _ = ShowWindow(hwnd, SW_SHOW);
     let _ = SetForegroundWindow(hwnd);
@@ -1192,6 +1227,12 @@ unsafe fn refresh_texts(hwnd: HWND) {
         (ID_LBL_HDR, Key::HomeHeader),
         (ID_LBL_FINETUNE_HDR, Key::FineTuneHeader),
         (ID_HOME_FINETUNE, Key::HomeFineTune),
+        (ID_LBL_CUSTOM, Key::CustomPresets),
+        (ID_LBL_CUSTOM_NAME, Key::CustomName),
+        (ID_CUSTOM_SAVE, Key::CustomSave),
+        (ID_CUSTOM_RENAME, Key::CustomRename),
+        (ID_CUSTOM_DELETE, Key::CustomDelete),
+        (ID_CUSTOM_APPLY, Key::CustomApply),
         (ID_PRESET_XRAY, Key::PresetXray),
         (ID_PRESET_FLASHLIGHT, Key::PresetFlashlight),
         (ID_PRESET_GHOST, Key::PresetGhost),
@@ -1213,6 +1254,7 @@ unsafe fn refresh_texts(hwnd: HWND) {
         (ID_LBL_TWINKLE_STRENGTH_NAME, Key::TwinkleAmount),
         (ID_LBL_TWINKLE_SPEED_NAME, Key::TwinkleSpeed),
         (ID_FOG, Key::FogOn),
+        (ID_HALO, Key::HaloOn),
         (ID_LBL_FOG_OPACITY_NAME, Key::FogOpacity),
         (ID_LBL_FOG_COLOR, Key::FogColor),
         (ID_PEEK, Key::PeekAfterShowDesktop),
@@ -1229,7 +1271,6 @@ unsafe fn refresh_texts(hwnd: HWND) {
         (ID_LBL_SETTINGS_TIP, Key::FooterTip),
         (ID_LBL_ABOUT_BODY, Key::AboutBody),
         (ID_LBL_ABOUT_LICENSE, Key::AboutLicense),
-        (ID_LBL_ABOUT_VERSION, Key::AboutStatus),
         (ID_OPEN_GITHUB, Key::VisitGithub),
         (ID_CANCEL, Key::Close),
         (ID_OPEN_CONFIG, Key::OpenConfig),
@@ -1254,9 +1295,13 @@ unsafe fn refresh_texts(hwnd: HWND) {
     if let Ok(tab) = GetDlgItem(Some(hwnd), ID_TAB_ABOUT) {
         set_text(tab, i18n::tr(lang, Key::TabAbout));
     }
+    if let Ok(lbl) = GetDlgItem(Some(hwnd), ID_LBL_ABOUT_VERSION) {
+        set_text(lbl, &about_status_text(lang));
+    }
     if let Ok(desc) = GetDlgItem(Some(hwnd), ID_PRESET_DESC) {
         set_text(desc, preset_desc(lang, current_preset(hwnd)));
     }
+    reload_custom_combo(hwnd, current_custom_index(hwnd));
 
     let mode_sel = get_combo(hwnd, ID_MODE).max(0) as usize;
     set_combo_items(
@@ -1311,6 +1356,14 @@ unsafe fn set_tab(hwnd: HWND, tab: Tab) {
         ID_PRESET_PINPOINT,
         ID_PRESET_DESC,
         ID_HOME_FINETUNE,
+        ID_LBL_CUSTOM,
+        ID_LBL_CUSTOM_NAME,
+        ID_CUSTOM_NAME,
+        ID_CUSTOM_SAVE,
+        ID_CUSTOM_RENAME,
+        ID_CUSTOM_DELETE,
+        ID_CUSTOM_LIST,
+        ID_CUSTOM_APPLY,
     ] {
         show_ctrl(hwnd, id, home);
     }
@@ -1356,6 +1409,7 @@ unsafe fn set_tab(hwnd: HWND, tab: Tab) {
         ID_LBL_TWINKLE_STRENGTH_NAME,
         ID_LBL_TWINKLE_SPEED_NAME,
         ID_FOG,
+        ID_HALO,
         ID_FOG_OPACITY,
         ID_LBL_FOG_OPACITY,
         ID_LBL_FOG_OPACITY_NAME,
@@ -1487,6 +1541,161 @@ unsafe fn update_value_labels(hwnd: HWND) {
     }
 }
 
+fn about_status_text(lang: i18n::Language) -> String {
+    format!("v{} - {}", env!("CARGO_PKG_VERSION"), i18n::tr(lang, Key::AboutStatus))
+}
+
+unsafe fn config_path_of(hwnd: HWND) -> Option<std::path::PathBuf> {
+    let ptr = state_ptr(hwnd);
+    if ptr.is_null() { None } else { Some((*ptr).config_path.clone()) }
+}
+
+unsafe fn current_custom_index(hwnd: HWND) -> Option<usize> {
+    let sel = get_combo(hwnd, ID_CUSTOM_LIST);
+    (sel >= 0).then_some(sel as usize)
+}
+
+unsafe fn reload_custom_combo(hwnd: HWND, select: Option<usize>) {
+    let Some(path) = config_path_of(hwnd) else { return };
+    let list = presets::load(&path);
+    let names: Vec<String> = list.iter().map(|p| p.name.clone()).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    set_combo_items(hwnd, ID_CUSTOM_LIST, &refs, select.unwrap_or(0));
+}
+
+unsafe fn set_custom_desc(hwnd: HWND, text: &str) {
+    if let Ok(desc) = GetDlgItem(Some(hwnd), ID_PRESET_DESC) {
+        set_text(desc, text);
+    }
+}
+
+/// Copies a custom preset's values into the (possibly hidden) Fine-tune and Settings controls.
+unsafe fn apply_custom_to_controls(hwnd: HWND, p: &CustomPreset) {
+    set_combo(hwnd, ID_MODE, if p.mode.eq_ignore_ascii_case("flashlight") { 1 } else { 0 });
+    set_combo(
+        hwnd,
+        ID_SHAPE,
+        match p.shape.to_ascii_lowercase().as_str() {
+            "square" => 1,
+            "diamond" => 2,
+            "triangle" => 3,
+            "star" => 4,
+            _ => 0,
+        },
+    );
+    set_slider(hwnd, ID_INNER, p.inner_radius as i32);
+    set_slider(hwnd, ID_OUTER, p.outer_radius as i32);
+    set_slider(hwnd, ID_RADIUS, p.radius as i32);
+    set_slider(hwnd, ID_IDLE_OPACITY, p.idle_opacity as i32);
+    set_slider(hwnd, ID_MAX_OPACITY, p.max_opacity as i32);
+    set_check(hwnd, ID_FADE, p.fade);
+    set_slider(hwnd, ID_FADE_IN, p.fade_in_ms as i32);
+    set_slider(hwnd, ID_FADE_OUT, p.fade_out_ms as i32);
+    set_slider(hwnd, ID_FADE_FPS, p.fade_fps as i32);
+    set_slider(hwnd, ID_HIDE_IDLE, p.hide_after_idle_ms as i32);
+    set_check(hwnd, ID_TWINKLE, p.twinkle);
+    set_slider(hwnd, ID_TWINKLE_STRENGTH, p.twinkle_strength as i32);
+    set_slider(hwnd, ID_TWINKLE_SPEED, p.twinkle_speed_ms as i32);
+    set_check(hwnd, ID_ALWAYS_SELECTED, p.always_show_selected);
+    set_check(hwnd, ID_REVEAL_WINDOWS, p.reveal_over_windows);
+    set_check(hwnd, ID_FOG, p.fog);
+    set_check(hwnd, ID_HALO, p.halo);
+    set_slider(hwnd, ID_FOG_OPACITY, p.fog_opacity as i32);
+    if let Ok(edit) = GetDlgItem(Some(hwnd), ID_FOG_COLOR) {
+        set_text(edit, &p.fog_color);
+    }
+    set_check(hwnd, ID_PEEK, p.peek_after_show_desktop);
+    set_slider(hwnd, ID_PEEK_OPACITY, p.peek_opacity as i32);
+    set_slider(hwnd, ID_PEEK_MS, p.peek_ms as i32);
+    update_value_labels(hwnd);
+}
+
+unsafe fn custom_save(hwnd: HWND) {
+    let lang = current_language(hwnd);
+    let Some(name) = presets::clean_name(&get_text(hwnd, ID_CUSTOM_NAME)) else {
+        set_custom_desc(hwnd, i18n::tr(lang, Key::CustomEmpty));
+        return;
+    };
+    let Some(path) = config_path_of(hwnd) else { return };
+    // Save the controls first, so the preset stores exactly what is on screen (and respects the clamps).
+    let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
+    save_from_hwnd(hwnd);
+    let Ok(cfg) = config_file::load_or_create(&path) else { return };
+    let mut list = presets::load(&path);
+    let preset = CustomPreset {
+        name,
+        ..CustomPreset::from_config(&cfg).sanitized()
+    };
+    let index = presets::upsert(&mut list, preset);
+    if let Err(e) = presets::save(&path, &list) {
+        log::warn!("Could not save presets: {e}");
+    }
+    if let Ok(edit) = GetDlgItem(Some(hwnd), ID_CUSTOM_NAME) {
+        set_text(edit, "");
+    }
+    reload_custom_combo(hwnd, Some(index));
+    set_custom_desc(hwnd, i18n::tr(lang, Key::DescCustom));
+}
+
+unsafe fn custom_apply(hwnd: HWND) {
+    let Some(path) = config_path_of(hwnd) else { return };
+    let Some(index) = current_custom_index(hwnd) else { return };
+    let list = presets::load(&path);
+    let Some(preset) = list.get(index) else { return };
+    apply_custom_to_controls(hwnd, preset);
+    let ptr = state_ptr(hwnd);
+    if !ptr.is_null() {
+        (*ptr).preset = 0;
+    }
+    let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
+    save_from_hwnd(hwnd);
+    set_custom_desc(hwnd, i18n::tr(current_language(hwnd), Key::DescCustom));
+}
+
+unsafe fn custom_delete(hwnd: HWND) {
+    let Some(path) = config_path_of(hwnd) else { return };
+    let Some(index) = current_custom_index(hwnd) else { return };
+    let mut list = presets::load(&path);
+    if index >= list.len() {
+        return;
+    }
+    list.remove(index);
+    if let Err(e) = presets::save(&path, &list) {
+        log::warn!("Could not save presets: {e}");
+    }
+    let next = if list.is_empty() { 0 } else { index.min(list.len() - 1) };
+    reload_custom_combo(hwnd, Some(next));
+}
+
+unsafe fn custom_rename(hwnd: HWND) {
+    let Some(path) = config_path_of(hwnd) else { return };
+    let Some(index) = current_custom_index(hwnd) else { return };
+    let Some(new_name) = presets::clean_name(&get_text(hwnd, ID_CUSTOM_NAME)) else {
+        set_custom_desc(hwnd, i18n::tr(current_language(hwnd), Key::CustomEmpty));
+        return;
+    };
+    let mut list = presets::load(&path);
+    if index >= list.len() {
+        return;
+    }
+    // Do not silently overwrite another preset with the same name.
+    if list
+        .iter()
+        .enumerate()
+        .any(|(i, p)| i != index && p.name.eq_ignore_ascii_case(&new_name))
+    {
+        return;
+    }
+    list[index].name = new_name;
+    if let Err(e) = presets::save(&path, &list) {
+        log::warn!("Could not save presets: {e}");
+    }
+    if let Ok(edit) = GetDlgItem(Some(hwnd), ID_CUSTOM_NAME) {
+        set_text(edit, "");
+    }
+    reload_custom_combo(hwnd, Some(index));
+}
+
 unsafe fn apply_preset(hwnd: HWND, preset: i32) {
     let ptr = state_ptr(hwnd);
     if !ptr.is_null() {
@@ -1616,6 +1825,7 @@ unsafe fn save(parent: HWND, state: &UiState) {
     cfg.show_home_on_startup = !get_check(parent, ID_START_IN_TRAY);
     cfg.language = i18n::code_for_index(get_combo(parent, ID_LANGUAGE).max(0) as usize).to_owned();
     cfg.fog = get_check(parent, ID_FOG);
+    cfg.halo = get_check(parent, ID_HALO);
     cfg.fog_color = get_text(parent, ID_FOG_COLOR).trim().to_owned();
     cfg.fog_opacity = get_slider(parent, ID_FOG_OPACITY);
     cfg.peek_after_show_desktop = get_check(parent, ID_PEEK);
@@ -1799,6 +2009,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
                         save_from_hwnd(hwnd);
                     }
+                    ID_CUSTOM_SAVE => custom_save(hwnd),
+                    ID_CUSTOM_APPLY => custom_apply(hwnd),
+                    ID_CUSTOM_DELETE => custom_delete(hwnd),
+                    ID_CUSTOM_RENAME => custom_rename(hwnd),
+                    ID_CUSTOM_LIST => {
+                        if code as u32 == windows::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE
+                            && let Ok(desc) = GetDlgItem(Some(hwnd), ID_PRESET_DESC)
+                            && get_combo(hwnd, ID_CUSTOM_LIST) >= 0
+                        {
+                            set_text(desc, i18n::tr(current_language(hwnd), Key::DescCustom));
+                        }
+                    }
                     ID_MODE | ID_SHAPE => {
                         // CBN_SELCHANGE
                         if code as u32 == windows::Win32::UI::WindowsAndMessaging::CBN_SELCHANGE {
@@ -1811,7 +2033,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         }
                     }
                     ID_FADE | ID_TWINKLE | ID_ALWAYS_SELECTED | ID_REVEAL_WINDOWS | ID_AUTOSTART | ID_START_IN_TRAY
-                    | ID_FOG | ID_PEEK => {
+                    | ID_FOG | ID_HALO | ID_PEEK => {
                         save_from_hwnd(hwnd);
                     }
                     ID_HOTKEY | ID_FOG_COLOR => {

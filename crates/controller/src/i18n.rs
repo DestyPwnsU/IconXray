@@ -80,6 +80,15 @@ define_translations! {
     TwinkleAmount => twinkle_amount: "Twinkle amount",
     TwinkleSpeed => twinkle_speed: "Twinkle speed",
     FogOn => fog_on: "Desktop fog layer (desktop only)",
+    HaloOn => halo_on: "Cursor halo (shows reveal shape)",
+    CustomPresets => custom_presets: "Custom presets",
+    CustomName => custom_name: "Preset name",
+    CustomSave => custom_save: "Save current",
+    CustomApply => custom_apply: "Apply",
+    CustomDelete => custom_delete: "Delete",
+    CustomRename => custom_rename: "Rename",
+    CustomEmpty => custom_empty: "Type a preset name first.",
+    DescCustom => desc_custom: "Custom preset: your saved settings.",
     FogOpacity => fog_opacity: "Fog opacity",
     FogColor => fog_color: "Fog color (#RRGGBB)",
     SettingsHeader => settings_header: "Settings - app behavior and shortcuts",
@@ -1564,6 +1573,6 @@ mod tests {
 
     #[test]
     fn key_count_matches_table() {
-        assert_eq!(KEY_COUNT, 82);
+        assert_eq!(KEY_COUNT, 91);
     }
 }

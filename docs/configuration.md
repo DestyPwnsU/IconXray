@@ -6,6 +6,11 @@ Settings live in `%APPDATA%\IconXray\config.toml`. IconXray writes the file with
 `IconXray.exe --config PATH` reads another file. A legacy Desktop Flashlight config is migrated when found, and the
 original is kept. The settings window saves changes as soon as you make them, so editing the file is optional.
 
+Custom presets (Home tab) are saved next to the config file as `presets.toml`. They are versioned TOML and contain
+only look settings (mode, shape, radii, opacities, fade, idle, twinkle, fog, halo, Win+D brief show). Your hotkey,
+language, startup options and window position are never part of a preset. A corrupt or unknown-version presets file
+is ignored with a warning, so it cannot stop the app from starting.
+
 ## Settings
 
 | Key | Default | Meaning |
@@ -30,6 +35,7 @@ original is kept. The settings window saves changes as soon as you make them, so
 | `twinkle_strength` | `25` | Twinkle amount, in percent |
 | `twinkle_speed_ms` | `1400` | Twinkle cycle duration (higher = slower) |
 | `fog` | `false` | Desktop fog layer: a subtle colored tint over the desktop only (never over normal windows) that clears around the cursor in the reveal shape. Off by default |
+| `halo` | `false` | Thin ring around the cursor that shows the reveal shape and size. Works with or without fog; fixed 25 % white ring, never a setting above that |
 | `fog_color` | `"#000000"` | Fog color as `#RRGGBB`; an unreadable value falls back to black |
 | `fog_opacity` | `15` | Fog opacity in percent. **Hard-capped at 25**: any value above 25 (file, settings window or other input) is clamped to 25 |
 | `peek_after_show_desktop` | `false` | Show icons briefly when the desktop gains focus, for example after Win+D. Off by default |

@@ -123,8 +123,9 @@ tray icon or on launch.
   click-through, non-activating layered window that covers the virtual screen and sits at the bottom of the
   z-order: above the desktop, never above normal windows or the taskbar. It is never topmost. The app polls the
   cursor about 30 times a second only while the layer is visible, and redraws the fog with a hole in the current
-  reveal shape. Opacity is hard-capped at 25 % in `flashlight-core`. Any creation or redraw failure removes the
-  layer and logs a warning; the desktop stays normal.
+  reveal shape. Opacity is hard-capped at 25 % in `flashlight-core`. The optional cursor halo uses the same layer
+  (it can be on with fog off): a fixed thin white ring on the reveal boundary, capped at 25 % as well. Any
+  creation or redraw failure removes the layer and logs a warning; the desktop stays normal.
 - **Brief Win+D show:** the hook treats a desktop focus gain (`WM_SETFOCUS`) with no mouse button held as the
   show-desktop action and raises every icon's target to `peek_opacity` (never above the reveal cap) for `peek_ms`,
   then returns to the normal reveal rules. Mouse movement, clicks, drags, config changes and losing focus end it

@@ -25,7 +25,7 @@ The window has four tabs:
 
 | Tab | Contents |
 | --- | --- |
-| **Home** | Simple preset picker: big buttons for X-Ray, Flashlight, Ghost, Twinkle and Pinpoint Snap, a short description of the chosen look, and a **Fine-tune...** button |
+| **Home** | Simple preset picker: big buttons for X-Ray, Flashlight, Ghost, Twinkle and Pinpoint Snap, a short description of the chosen look, a **Fine-tune...** button, and **Custom presets** to save, apply, rename or delete your own looks |
 | **Fine-tune** | Every setting in one place: reveal style, shape, radii, opacity, fade, twinkle and idle controls |
 | **Settings** | Hotkey, language, Start with Windows, Start in tray on startup, keep selected icons visible, reveal over other windows, and shortcuts to the config file and logs |
 | **About** | Short description, license/attribution and a link to GitHub |
@@ -68,8 +68,13 @@ tool off. Clicking a notification opens the log folder.
   opened), selected icons fade like the others; click the desktop again and they reappear.
 - **Desktop fog layer** (optional, off by default; Fine-tune tab): a subtle colored tint over the desktop only,
   never over normal windows or the taskbar. It clears around the cursor in the current reveal shape so you can
-  see where the reveal area is. Choose its color and opacity (1–25 %; the 25 % cap cannot be exceeded). It
-  disappears at once when IconXray is turned off or exits.
+  see where the reveal area is. Choose its color and opacity (1–25 %; the 25 % cap cannot be exceeded). The
+  optional **cursor halo** draws a thin ring on the reveal boundary so you can see the shape and size even with
+  fog off. Both disappear at once when IconXray is turned off or exits.
+- **Custom presets** (Home tab): type a name and click **Save current** to store the current look; pick it in the
+  list and click **Apply** to restore it later. **Rename** changes the selected preset's name (type the new name
+  first) and **Delete** removes it. Presets are stored in `%APPDATA%\IconXray\presets.toml`, survive restarts and
+  updates, and never change your hotkey, language or startup options.
 - **Show icons briefly after Win+D** (optional, off by default; Settings tab): when the desktop gains focus
   without a mouse click, for example after Win+D, icons show at the chosen brief visibility for a short time and
   then fade back. Moving or clicking the mouse ends it early; it never goes above your reveal visibility cap.

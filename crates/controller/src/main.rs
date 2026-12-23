@@ -14,6 +14,7 @@ mod guard;
 mod i18n;
 mod injector;
 mod inspect;
+mod presets;
 mod settings_ui;
 mod tray;
 

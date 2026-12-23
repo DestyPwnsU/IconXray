@@ -34,6 +34,7 @@ pub struct FileConfig {
     pub twinkle_speed_ms: u32,
     // Desktop fog layer (desktop only; opacity is hard-capped in core)
     pub fog: bool,
+    pub halo: bool,
     pub fog_color: String,
     pub fog_opacity: u32,
     // Brief icon show when the desktop gains focus (for example after Win+D)
@@ -73,6 +74,7 @@ impl Default for FileConfig {
             twinkle_strength: c.twinkle_strength_pct,
             twinkle_speed_ms: c.twinkle_speed_ms,
             fog: false,
+            halo: false,
             fog_color: FOG_DEFAULT_COLOR.to_owned(),
             fog_opacity: FOG_DEFAULT_OPACITY_PCT,
             peek_after_show_desktop: c.peek_after_show_desktop,
@@ -123,6 +125,7 @@ impl FileConfig {
     pub fn fog(&self) -> FogSettings {
         FogSettings {
             enabled: self.fog,
+            halo: self.halo,
             color_rgb: parse_color_rgb(&self.fog_color).unwrap_or(0),
             opacity_pct: self.fog_opacity,
         }
@@ -305,7 +308,12 @@ hotkey = "Ctrl+Alt+X"
     fn fog_and_peek_defaults_are_off_and_safe() {
         let c = FileConfig::default();
         assert!(!c.fog);
+        assert!(!c.halo);
+        assert!(!c.fog().halo);
         assert!(!c.peek_after_show_desktop);
+        let halo = FileConfig::parse("halo = true").unwrap().fog();
+        assert!(halo.halo);
+        assert!(halo.is_active(), "halo alone needs the overlay layer");
         let fog = c.fog();
         assert_eq!(fog.opacity_pct, FOG_DEFAULT_OPACITY_PCT);
         assert_eq!(fog.color_hex(), "#000000");

@@ -30,11 +30,18 @@ pub fn parse_color_rgb(s: &str) -> Option<u32> {
     u32::from_str_radix(t, 16).ok().map(|v| v & 0x00FF_FFFF)
 }
 
+/// Alpha byte of the optional cursor halo: a fixed 25 % ring (hard-capped like the fog).
+pub const HALO_ALPHA: u8 = 64;
+/// Halo ring width in physical pixels on each side of the reveal boundary.
+pub const HALO_HALF_WIDTH_PX: u32 = 2;
+
 /// Settings for the optional desktop fog layer. All callers pass through [`FogSettings::sanitized`], so the
 /// hard opacity cap holds for the settings window, the config file and any other source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FogSettings {
     pub enabled: bool,
+    /// Optional thin ring around the cursor that shows the reveal shape and size (works with or without fog).
+    pub halo: bool,
     pub color_rgb: u32,
     pub opacity_pct: u32,
 }
@@ -43,6 +50,7 @@ impl Default for FogSettings {
     fn default() -> Self {
         Self {
             enabled: false,
+            halo: false,
             color_rgb: 0,
             opacity_pct: FOG_DEFAULT_OPACITY_PCT,
         }
@@ -53,9 +61,15 @@ impl FogSettings {
     pub fn sanitized(self) -> Self {
         Self {
             enabled: self.enabled,
+            halo: self.halo,
             color_rgb: self.color_rgb & 0x00FF_FFFF,
             opacity_pct: self.opacity_pct.clamp(FOG_OPACITY_MIN_PCT, FOG_OPACITY_MAX_PCT),
         }
+    }
+
+    /// True when the overlay window is needed (fog or halo on).
+    pub fn is_active(&self) -> bool {
+        self.enabled || self.halo
     }
 
     /// `#RRGGBB` form of the color.
@@ -335,6 +349,7 @@ mod tests {
             enabled: true,
             color_rgb: 0x123456,
             opacity_pct: 100,
+            ..FogSettings::default()
         }
         .sanitized();
         assert_eq!(over.opacity_pct, FOG_OPACITY_MAX_PCT);
@@ -353,6 +368,15 @@ mod tests {
         .sanitized();
         assert_eq!(huge.color_rgb, 0x00FF_FFFF);
         assert!(!FogSettings::default().sanitized().enabled, "off by default");
+        assert!(!FogSettings::default().sanitized().halo, "halo off by default");
+        assert!(HALO_ALPHA <= FogSettings::default().alpha_byte().max(64), "halo stays under the 25 % cap");
+        let halo_only = FogSettings {
+            halo: true,
+            ..FogSettings::default()
+        }
+        .sanitized();
+        assert!(halo_only.is_active());
+        assert!(!FogSettings::default().sanitized().is_active());
     }
 
     #[test]

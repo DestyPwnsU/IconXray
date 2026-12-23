@@ -10,8 +10,8 @@
 //! - Any failure (window, bitmap, redraw) turns the layer off and logs a warning; the desktop stays normal.
 //! - Off by default: no window, no timer and no GDI objects exist while the setting is off.
 
-use flashlight_core::config::{Config, FogSettings};
-use flashlight_core::draw::fog_clear_pct;
+use flashlight_core::config::{Config, FogSettings, HALO_ALPHA};
+use flashlight_core::draw::{fog_clear_pct, halo_ring};
 use flashlight_core::Point;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -70,7 +70,7 @@ impl FogLayer {
     /// Every value is clamped here again, so a bad config can never raise the opacity above the hard cap.
     pub fn update(&mut self, fog: FogSettings, reveal: Config) {
         let fog = fog.sanitized();
-        if !fog.enabled {
+        if !fog.is_active() {
             self.off();
             return;
         }
@@ -227,11 +227,13 @@ impl FogLayer {
             return;
         }
         let fog = self.fog.sanitized();
-        let alpha = u32::from(fog.alpha_byte());
+        // Halo can be on without fog; then the layer is fully transparent except for the ring.
+        let alpha = if fog.enabled { u32::from(fog.alpha_byte()) } else { 0 };
         let r = (fog.color_rgb >> 16) & 0xFF;
         let g = (fog.color_rgb >> 8) & 0xFF;
         let b = fog.color_rgb & 0xFF;
-        let base = premultiplied(r, g, b, alpha);
+        let base = if alpha > 0 { premultiplied(r, g, b, alpha) } else { 0 };
+        let halo_pixel = premultiplied(255, 255, 255, u32::from(HALO_ALPHA));
         let len = (self.width as usize) * (self.height as usize);
         // SAFETY: `pixels` points to a DIB of `width * height` 32-bit pixels that lives as long as `self`.
         let buffer = unsafe { std::slice::from_raw_parts_mut(self.pixels, len) };
@@ -246,7 +248,7 @@ impl FogLayer {
         self.dirty = false;
 
         if let Some(cursor) = cursor
-            && alpha > 0
+            && (alpha > 0 || fog.halo)
         {
             let scaled = Config {
                 radius_px: Config::scale_radius_px(self.reveal.radius_px, self.dpi),
@@ -271,10 +273,18 @@ impl FogLayer {
                 let sy = self.origin_y + y;
                 let row = (y as usize) * (self.width as usize);
                 for x in x0..x1 {
-                    let clear = fog_clear_pct(&scaled, cursor, Point::new(self.origin_x + x, sy));
-                    if clear > 0 {
-                        let a = (alpha * (100 - clear.min(100)) + 50) / 100;
-                        buffer[row + x as usize] = premultiplied(r, g, b, a);
+                    let screen = Point::new(self.origin_x + x, sy);
+                    // The halo ring stays on top of the fog hole so the reveal boundary is always visible.
+                    if fog.halo && halo_ring(&scaled, cursor, screen) {
+                        buffer[row + x as usize] = halo_pixel;
+                        continue;
+                    }
+                    if alpha > 0 {
+                        let clear = fog_clear_pct(&scaled, cursor, screen);
+                        if clear > 0 {
+                            let a = (alpha * (100 - clear.min(100)) + 50) / 100;
+                            buffer[row + x as usize] = premultiplied(r, g, b, a);
+                        }
                     }
                 }
             }
@@ -427,6 +437,16 @@ mod tests {
     fn fog_is_off_until_enabled() {
         let mut fog = FogLayer::new();
         fog.update(FogSettings::default(), Config::default());
+        assert!(!fog.is_active());
+        fog.update(
+            FogSettings {
+                halo: true,
+                ..FogSettings::default()
+            },
+            Config::default(),
+        );
+        assert!(fog.is_active(), "halo alone creates the layer");
+        fog.off();
         assert!(!fog.is_active());
     }
 }

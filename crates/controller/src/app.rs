@@ -400,7 +400,7 @@ impl App {
         let fog = self.file.fog();
         // SAFETY: our own window and timer ID.
         unsafe {
-            if self.enabled && fog.enabled {
+            if self.enabled && fog.is_active() {
                 self.fog.update(fog, self.file.core());
                 if self.fog.is_active() {
                     SetTimer(Some(self.hwnd), TIMER_FOG, fog::POLL_MS, None);
