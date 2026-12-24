@@ -910,7 +910,12 @@ fn step_fades(lv: HWND) {
             }
             None => false,
         };
-        (std::mem::take(&mut s.fader), FadeParams::from(&s.config), elapsed, intro)
+        (
+            std::mem::take(&mut s.fader),
+            FadeParams::from(&s.config),
+            elapsed,
+            intro,
+        )
     }) else {
         return;
     };

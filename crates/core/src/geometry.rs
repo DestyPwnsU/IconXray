@@ -44,21 +44,29 @@ impl Rect {
         let dx = axis_gap(p.x, self.left, self.right);
         let dy = axis_gap(p.y, self.top, self.bottom);
         match shape {
-            1 => { // square / chebyshev
+            1 => {
+                // square / chebyshev
                 let m = dx.max(dy);
                 m.saturating_mul(m)
             }
-            2 => { // diamond / manhattan
+            2 => {
+                // diamond / manhattan
                 let m = dx.saturating_add(dy);
                 m.saturating_mul(m) / 2
             }
-            3 => { // triangle (point-up feel): stronger weight above, softer below
+            3 => {
+                // triangle (point-up feel): stronger weight above, softer below
                 let ux = dx;
-                let uy = if p.y < self.top { dy.saturating_mul(2) } else { dy / 2 + dx / 3 };
+                let uy = if p.y < self.top {
+                    dy.saturating_mul(2)
+                } else {
+                    dy / 2 + dx / 3
+                };
                 let m = ux.saturating_add(uy);
                 m.saturating_mul(m) / 2
             }
-            4 => { // star-ish approximation: circle blended with diamond spikes
+            4 => {
+                // star-ish approximation: circle blended with diamond spikes
                 let circ = (dx * dx).saturating_add(dy * dy) as f64;
                 let man = ((dx.saturating_add(dy) as f64).powi(2)) / 2.0;
                 let ax = dx as f64;
@@ -66,7 +74,13 @@ impl Rect {
                 let ang = ay.atan2(ax.max(0.0001));
                 let k = (ang * 5.0).cos().abs(); // spikes
                 let d = circ * (0.72 + 0.28 * (1.0 - k)) + man * (0.35 * k);
-                if d < 0.0 { 0 } else if d >= (u64::MAX as f64) { u64::MAX } else { d as u64 }
+                if d < 0.0 {
+                    0
+                } else if d >= (u64::MAX as f64) {
+                    u64::MAX
+                } else {
+                    d as u64
+                }
             }
             _ => (dx * dx).saturating_add(dy * dy),
         }

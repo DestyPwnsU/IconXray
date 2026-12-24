@@ -297,9 +297,16 @@ mod tests {
         f.prime(2);
         assert_eq!((f.current(0), f.target(0)), (Some(OPAQUE), Some(OPAQUE)));
         assert_eq!((f.current(1), f.target(1)), (Some(OPAQUE), Some(OPAQUE)));
-        assert!(!f.set_target(0, HIDDEN, PARAMS), "primed items fade out instead of snapping");
+        assert!(
+            !f.set_target(0, HIDDEN, PARAMS),
+            "primed items fade out instead of snapping"
+        );
         assert!(f.is_animating());
-        assert_eq!(f.current(0), Some(OPAQUE), "the current alpha moves only when time passes");
+        assert_eq!(
+            f.current(0),
+            Some(OPAQUE),
+            "the current alpha moves only when time passes"
+        );
         run(&mut f, 200.0);
         assert_eq!(f.current(0), Some(128));
         run(&mut f, 200.0);

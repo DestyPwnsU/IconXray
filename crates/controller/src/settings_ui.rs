@@ -43,7 +43,6 @@ const ID_TAB_HOME: i32 = 90;
 const ID_TAB_SETTINGS: i32 = 91;
 const ID_TAB_ABOUT: i32 = 92;
 const ID_TAB_FINETUNE: i32 = 93;
-const ID_HOME_FINETUNE: i32 = 139;
 const ID_LBL_FINETUNE_HDR: i32 = 323;
 const ID_FOG: i32 = 125;
 const ID_HALO: i32 = 142;
@@ -323,29 +322,72 @@ unsafe fn create_window(
     y += PRESET_H + 18;
     label(hwnd, font, preset_desc(lang, 0), lx, y, 680, 44, ID_PRESET_DESC);
     y += 52;
+    // ---- Home: custom presets saved on this PC ------------------------------------------------------------
+    y += 12;
+    label(
+        hwnd,
+        font,
+        i18n::tr(lang, Key::CustomPresets),
+        lx,
+        y,
+        680,
+        20,
+        ID_LBL_CUSTOM,
+    );
+    y += 24;
+    label(
+        hwnd,
+        font,
+        i18n::tr(lang, Key::CustomName),
+        lx,
+        y + 4,
+        100,
+        20,
+        ID_LBL_CUSTOM_NAME,
+    );
+    edit_text(hwnd, font, ID_CUSTOM_NAME, lx + 106, y, 140, 24, "");
     button(
         hwnd,
         font,
-        ID_HOME_FINETUNE,
-        i18n::tr(lang, Key::HomeFineTune),
-        lx,
+        ID_CUSTOM_SAVE,
+        i18n::tr(lang, Key::CustomSave),
+        lx + 256,
         y,
-        160,
-        30,
+        130,
+        26,
     );
-
-    // ---- Home: custom presets saved on this PC ------------------------------------------------------------
-    y += 42;
-    label(hwnd, font, i18n::tr(lang, Key::CustomPresets), lx, y, 680, 20, ID_LBL_CUSTOM);
-    y += 24;
-    label(hwnd, font, i18n::tr(lang, Key::CustomName), lx, y + 4, 100, 20, ID_LBL_CUSTOM_NAME);
-    edit_text(hwnd, font, ID_CUSTOM_NAME, lx + 106, y, 140, 24, "");
-    button(hwnd, font, ID_CUSTOM_SAVE, i18n::tr(lang, Key::CustomSave), lx + 256, y, 130, 26);
-    button(hwnd, font, ID_CUSTOM_RENAME, i18n::tr(lang, Key::CustomRename), lx + 394, y, 110, 26);
-    button(hwnd, font, ID_CUSTOM_DELETE, i18n::tr(lang, Key::CustomDelete), lx + 512, y, 110, 26);
+    button(
+        hwnd,
+        font,
+        ID_CUSTOM_RENAME,
+        i18n::tr(lang, Key::CustomRename),
+        lx + 394,
+        y,
+        110,
+        26,
+    );
+    button(
+        hwnd,
+        font,
+        ID_CUSTOM_DELETE,
+        i18n::tr(lang, Key::CustomDelete),
+        lx + 512,
+        y,
+        110,
+        26,
+    );
     y += 34;
     combo(hwnd, font, ID_CUSTOM_LIST, lx, y, 300, 200);
-    button(hwnd, font, ID_CUSTOM_APPLY, i18n::tr(lang, Key::CustomApply), lx + 310, y - 1, 110, 26);
+    button(
+        hwnd,
+        font,
+        ID_CUSTOM_APPLY,
+        i18n::tr(lang, Key::CustomApply),
+        lx + 310,
+        y - 1,
+        110,
+        26,
+    );
 
     // ---- Fine-tune panel: every control in one place ------------------------------------------------------
     let mut y = panel_y;
@@ -632,17 +674,7 @@ unsafe fn create_window(
     y += rh;
 
     // Desktop fog layer: hard-capped opacity, desktop only.
-    checkbox(
-        hwnd,
-        font,
-        ID_FOG,
-        i18n::tr(lang, Key::FogOn),
-        lx,
-        y,
-        230,
-        22,
-        cfg.fog,
-    );
+    checkbox(hwnd, font, ID_FOG, i18n::tr(lang, Key::FogOn), lx, y, 230, 22, cfg.fog);
     checkbox(
         hwnd,
         font,
@@ -948,6 +980,7 @@ unsafe fn create_window(
     Ok(hwnd)
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn slider_row(
     parent: HWND,
     font: HGDIOBJ,
@@ -994,6 +1027,7 @@ unsafe fn slider_row(
     label(parent, font, &txt, vx, y + 4, 120, 20, val_id);
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn label(parent: HWND, font: HGDIOBJ, text: &str, x: i32, y: i32, w_: i32, h: i32, id: i32) -> HWND {
     let textw = to_wide(text);
     let hwnd = CreateWindowExW(
@@ -1014,6 +1048,7 @@ unsafe fn label(parent: HWND, font: HGDIOBJ, text: &str, x: i32, y: i32, w_: i32
     let _ = SendMessageW(hwnd, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
     hwnd
 }
+#[allow(clippy::too_many_arguments)]
 unsafe fn edit_text(parent: HWND, font: HGDIOBJ, id: i32, x: i32, y: i32, w_: i32, h: i32, value: &str) -> HWND {
     let hwnd = CreateWindowExW(
         windows::Win32::UI::WindowsAndMessaging::WS_EX_CLIENTEDGE,
@@ -1037,6 +1072,7 @@ unsafe fn edit_text(parent: HWND, font: HGDIOBJ, id: i32, x: i32, y: i32, w_: i3
     set_text(hwnd, value);
     hwnd
 }
+#[allow(clippy::too_many_arguments)]
 unsafe fn checkbox(parent: HWND, font: HGDIOBJ, id: i32, text: &str, x: i32, y: i32, w_: i32, h: i32, checked: bool) {
     let textw = to_wide(text);
     let hwnd = CreateWindowExW(
@@ -1062,6 +1098,7 @@ unsafe fn checkbox(parent: HWND, font: HGDIOBJ, id: i32, text: &str, x: i32, y: 
         Some(LPARAM(0)),
     );
 }
+#[allow(clippy::too_many_arguments)]
 unsafe fn button(parent: HWND, font: HGDIOBJ, id: i32, text: &str, x: i32, y: i32, w_: i32, h: i32) {
     let textw = to_wide(text);
     let hwnd = CreateWindowExW(
@@ -1132,7 +1169,11 @@ unsafe fn ui_font(height: i32, weight: i32) -> HGDIOBJ {
         u32::from(VARIABLE_PITCH.0) | u32::from(FF_DONTCARE.0),
         w!("Segoe UI"),
     );
-    if f.0.is_null() { GetStockObject(DEFAULT_GUI_FONT) } else { HGDIOBJ(f.0) }
+    if f.0.is_null() {
+        GetStockObject(DEFAULT_GUI_FONT)
+    } else {
+        HGDIOBJ(f.0)
+    }
 }
 
 fn to_wide(s: &str) -> Vec<u16> {
@@ -1226,7 +1267,6 @@ unsafe fn refresh_texts(hwnd: HWND) {
     let pairs = [
         (ID_LBL_HDR, Key::HomeHeader),
         (ID_LBL_FINETUNE_HDR, Key::FineTuneHeader),
-        (ID_HOME_FINETUNE, Key::HomeFineTune),
         (ID_LBL_CUSTOM, Key::CustomPresets),
         (ID_LBL_CUSTOM_NAME, Key::CustomName),
         (ID_CUSTOM_SAVE, Key::CustomSave),
@@ -1355,7 +1395,6 @@ unsafe fn set_tab(hwnd: HWND, tab: Tab) {
         ID_PRESET_TWINKLE,
         ID_PRESET_PINPOINT,
         ID_PRESET_DESC,
-        ID_HOME_FINETUNE,
         ID_LBL_CUSTOM,
         ID_LBL_CUSTOM_NAME,
         ID_CUSTOM_NAME,
@@ -1547,7 +1586,11 @@ fn about_status_text(lang: i18n::Language) -> String {
 
 unsafe fn config_path_of(hwnd: HWND) -> Option<std::path::PathBuf> {
     let ptr = state_ptr(hwnd);
-    if ptr.is_null() { None } else { Some((*ptr).config_path.clone()) }
+    if ptr.is_null() {
+        None
+    } else {
+        Some((*ptr).config_path.clone())
+    }
 }
 
 unsafe fn current_custom_index(hwnd: HWND) -> Option<usize> {
@@ -1571,7 +1614,15 @@ unsafe fn set_custom_desc(hwnd: HWND, text: &str) {
 
 /// Copies a custom preset's values into the (possibly hidden) Fine-tune and Settings controls.
 unsafe fn apply_custom_to_controls(hwnd: HWND, p: &CustomPreset) {
-    set_combo(hwnd, ID_MODE, if p.mode.eq_ignore_ascii_case("flashlight") { 1 } else { 0 });
+    set_combo(
+        hwnd,
+        ID_MODE,
+        if p.mode.eq_ignore_ascii_case("flashlight") {
+            1
+        } else {
+            0
+        },
+    );
     set_combo(
         hwnd,
         ID_SHAPE,
@@ -1620,7 +1671,9 @@ unsafe fn custom_save(hwnd: HWND) {
     // Save the controls first, so the preset stores exactly what is on screen (and respects the clamps).
     let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
     save_from_hwnd(hwnd);
-    let Ok(cfg) = config_file::load_or_create(&path) else { return };
+    let Ok(cfg) = config_file::load_or_create(&path) else {
+        return;
+    };
     let mut list = presets::load(&path);
     let preset = CustomPreset {
         name,
@@ -1639,7 +1692,9 @@ unsafe fn custom_save(hwnd: HWND) {
 
 unsafe fn custom_apply(hwnd: HWND) {
     let Some(path) = config_path_of(hwnd) else { return };
-    let Some(index) = current_custom_index(hwnd) else { return };
+    let Some(index) = current_custom_index(hwnd) else {
+        return;
+    };
     let list = presets::load(&path);
     let Some(preset) = list.get(index) else { return };
     apply_custom_to_controls(hwnd, preset);
@@ -1654,7 +1709,9 @@ unsafe fn custom_apply(hwnd: HWND) {
 
 unsafe fn custom_delete(hwnd: HWND) {
     let Some(path) = config_path_of(hwnd) else { return };
-    let Some(index) = current_custom_index(hwnd) else { return };
+    let Some(index) = current_custom_index(hwnd) else {
+        return;
+    };
     let mut list = presets::load(&path);
     if index >= list.len() {
         return;
@@ -1669,7 +1726,9 @@ unsafe fn custom_delete(hwnd: HWND) {
 
 unsafe fn custom_rename(hwnd: HWND) {
     let Some(path) = config_path_of(hwnd) else { return };
-    let Some(index) = current_custom_index(hwnd) else { return };
+    let Some(index) = current_custom_index(hwnd) else {
+        return;
+    };
     let Some(new_name) = presets::clean_name(&get_text(hwnd, ID_CUSTOM_NAME)) else {
         set_custom_desc(hwnd, i18n::tr(current_language(hwnd), Key::CustomEmpty));
         return;
@@ -1980,17 +2039,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         let _ = DestroyWindow(hwnd);
                     }
                     ID_OPEN_CONFIG => {
-                        let _ = crate::app::open_path(&state.config_path);
+                        crate::app::open_path(&state.config_path);
                     }
                     ID_OPEN_LOGS => {
                         if let Some(dir) = flashlight_win::log::data_dir() {
-                            let _ = crate::app::open_path(&dir);
+                            crate::app::open_path(&dir);
                         }
                     }
                     ID_TAB_HOME => {
                         set_tab(hwnd, Tab::Home);
                     }
-                    ID_TAB_FINETUNE | ID_HOME_FINETUNE => {
+                    ID_TAB_FINETUNE => {
                         set_tab(hwnd, Tab::FineTune);
                     }
                     ID_TAB_SETTINGS => {
@@ -2036,12 +2095,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     | ID_FOG | ID_HALO | ID_PEEK => {
                         save_from_hwnd(hwnd);
                     }
-                    ID_HOTKEY | ID_FOG_COLOR => {
-                        // Save when the user leaves the field to avoid partial-hotkey noise while typing.
-                        if u32::from(code) == EN_KILLFOCUS {
-                            let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
-                            save_from_hwnd(hwnd);
-                        }
+                    // Save when the user leaves the field to avoid partial-hotkey noise while typing.
+                    ID_HOTKEY | ID_FOG_COLOR if u32::from(code) == EN_KILLFOCUS => {
+                        let _ = KillTimer(Some(hwnd), TIMER_AUTOSAVE);
+                        save_from_hwnd(hwnd);
                     }
                     _ => {}
                 }

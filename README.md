@@ -8,6 +8,19 @@ IconXray is a Windows desktop utility that keeps real desktop icons hidden until
 > Original project and core concept: Desktop Flashlight (MIT). IconXray is an independent rebrand/spinoff with its own changes and direction.  
 > Not affiliated with or endorsed by LeagueRaINi or Wallpaper Engine.
 
+![IconXray preview](assets/preview/preview.gif)
+
+## Download
+
+Get the portable zip from the [latest release](https://github.com/DestyPwnsU/IconXray/releases/latest):
+
+1. Download `IconXray-v1.0.0-win64.zip` and `SHA256SUMS.txt`.
+2. Check the zip hash: `Get-FileHash .\IconXray-v1.0.0-win64.zip -Algorithm SHA256` (must match `SHA256SUMS.txt`).
+3. Extract the zip to any folder you keep (for example `%LOCALAPPDATA%\Programs\IconXray`).
+4. Run `IconXray.exe`. Keep `iconxray_hook.dll` in the same folder.
+
+No installer and no admin rights. Windows 10/11 x64 only. The files are **unsigned**, so Windows SmartScreen or your antivirus may warn you. See [docs/installation.md](docs/installation.md) for uninstall and [docs/safety-and-recovery.md](docs/safety-and-recovery.md) for recovery steps.
+
 ## What it does
 
 - Reveals real desktop icons near your cursor (X-Ray gradient or classic flashlight radius).
@@ -20,7 +33,7 @@ IconXray is a Windows desktop utility that keeps real desktop icons hidden until
 Launching `IconXray.exe` opens **Home** immediately. Start with Windows uses `--tray` and stays in the notification area; left-click the tray icon to open **Home**. Right-click for quick actions (Enable/Disable, Settings, Logs, Exit).
 
 Current controls/presets include:
-- Home tab: a simple preset picker with big buttons (**X-Ray**, **Flashlight**, **Ghost**, **Twinkle**, **Pinpoint Snap**), a short description of the chosen look, a **Fine-tune...** button, and **Custom presets** (save, apply, rename, delete your own looks, stored locally in `presets.toml`)
+- Home tab: a simple preset picker with big buttons (**X-Ray**, **Flashlight**, **Ghost**, **Twinkle**, **Pinpoint Snap**), a short description of the chosen look, **Fine-tune** in the tab bar, and **Custom presets** (save, apply, rename, delete your own looks, stored locally in `presets.toml`)
 - Fine-tune tab: every setting in one place: reveal shape/style, radii, opacity/fade/twinkle and idle controls
 - Settings tab: hotkey, language selector, Start with Windows, start in tray on startup, selected-icon visibility, config/log shortcuts; the Settings tab uses a gear icon
 - About tab: license/legal attribution and GitHub link
@@ -47,16 +60,17 @@ missing from a translation falls back to English. Translations are community-sty
 
 ## Status
 
-Windows 10/11 x64. Early beta (source-first). Built from the Desktop Flashlight MIT codebase and actively being reworked.
+Version 1.0.0. Windows 10/11 x64. Portable app (no installer). Built from the Desktop Flashlight MIT codebase.
 
 ## Quick start (source build)
 
+Requires Rust 1.91 or newer with the MSVC toolchain.
+
 ```powershell
-cargo build --release -p flashlight-controller
-cargo build --release -p flashlight-hook
+cargo build --workspace --release
 ```
 
-Run `target\release\IconXray.exe` (keep `iconxray_hook.dll` in the same folder).
+Run `target\release\IconXray.exe` (keep `iconxray_hook.dll` in the same folder). `playground.exe` is a safe test window that never touches Explorer. See [docs/development.md](docs/development.md).
 
 ## Config
 
@@ -66,7 +80,9 @@ Legacy Desktop Flashlight config is migrated when found (the original file is ke
 ## Known limits
 
 - Reveal tracks the cursor anywhere on screen by default, so icons near the cursor reveal even when another window is in front. Turn off **Reveal icons when cursor is over other windows** in Settings to reveal only while the cursor is over the desktop background.
+- Icons appear only after the mouse moves over the desktop. After Win+D the desktop shows without icons until you move the mouse (unless **Show icons briefly after Win+D** is on).
 - This tool hooks Explorer's desktop icon ListView (inside Explorer). That is inherently invasive.
+- Full list: [docs/limitations.md](docs/limitations.md).
 
 ## Safety / recovery
 

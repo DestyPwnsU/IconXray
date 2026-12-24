@@ -10,9 +10,9 @@
 //! - Any failure (window, bitmap, redraw) turns the layer off and logs a warning; the desktop stays normal.
 //! - Off by default: no window, no timer and no GDI objects exist while the setting is off.
 
+use flashlight_core::Point;
 use flashlight_core::config::{Config, FogSettings, HALO_ALPHA};
 use flashlight_core::draw::{fog_clear_pct, halo_ring};
-use flashlight_core::Point;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateCompatibleDC,
@@ -23,7 +23,7 @@ use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetSystemMetrics, HTTRANSPARENT, HWND_BOTTOM,
     MA_NOACTIVATE, RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, SetWindowPos, ShowWindow, ULW_ALPHA,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow, ULW_ALPHA,
     UpdateLayeredWindow, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TRANSPARENT, WS_POPUP,
 };
@@ -125,7 +125,7 @@ impl FogLayer {
         // SAFETY: out-pointer to a local.
         let cursor = unsafe { GetCursorPos(&mut p) }.is_ok().then_some((p.x, p.y));
         self.ticks = self.ticks.wrapping_add(1);
-        let reassert = self.ticks % REASSERT_TICKS == 0;
+        let reassert = self.ticks.is_multiple_of(REASSERT_TICKS);
         if cursor != self.last_cursor || self.dirty || reassert {
             self.push_bottom(hwnd);
             self.redraw();
@@ -207,15 +207,7 @@ impl FogLayer {
         // SAFETY: show without activating and place directly above the desktop, below every normal window.
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            let _ = SetWindowPos(
-                hwnd,
-                Some(HWND_BOTTOM),
-                x,
-                y,
-                w,
-                h,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
+            let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
         Ok(())
     }
@@ -241,9 +233,7 @@ impl FogLayer {
 
         let mut p = POINT::default();
         // SAFETY: out-pointer to a local.
-        let cursor = unsafe { GetCursorPos(&mut p) }
-            .ok()
-            .map(|()| Point::new(p.x, p.y));
+        let cursor = unsafe { GetCursorPos(&mut p) }.ok().map(|()| Point::new(p.x, p.y));
         self.last_cursor = cursor.map(|c| (c.x, c.y));
         self.dirty = false;
 
@@ -258,9 +248,7 @@ impl FogLayer {
             };
             let reach = match scaled.mode {
                 flashlight_core::config::RevealMode::Xray => scaled.outer_radius_px,
-                flashlight_core::config::RevealMode::Flashlight => {
-                    scaled.radius_px + (scaled.radius_px / 4).max(24)
-                }
+                flashlight_core::config::RevealMode::Flashlight => scaled.radius_px + (scaled.radius_px / 4).max(24),
             };
             let cx = cursor.x - self.origin_x;
             let cy = cursor.y - self.origin_y;
@@ -374,14 +362,16 @@ unsafe fn build_surface(w: i32, h: i32) -> windows::core::Result<Surface> {
                 "CreateCompatibleDC failed",
             ));
         }
-        let mut bmi = BITMAPINFO::default();
-        bmi.bmiHeader = BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: w,
-            biHeight: -h,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
+        let bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
             ..Default::default()
         };
         let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();

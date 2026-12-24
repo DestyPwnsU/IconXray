@@ -140,18 +140,10 @@ impl FileConfig {
     }
 }
 
-/// `%APPDATA%\IconXray\config.toml` (falls back to legacy Desktop Flashlight path for migration).
+/// `%APPDATA%\IconXray\config.toml`. A legacy Desktop Flashlight config is migrated on first load.
 pub fn default_path() -> Result<PathBuf> {
     let appdata = std::env::var_os("APPDATA").context("APPDATA is not set")?;
-    let new_path = PathBuf::from(&appdata).join("IconXray").join("config.toml");
-    if new_path.exists() {
-        return Ok(new_path);
-    }
-    let legacy = PathBuf::from(appdata).join("DesktopFlashlight").join("config.toml");
-    if legacy.exists() {
-        return Ok(legacy);
-    }
-    Ok(new_path)
+    Ok(PathBuf::from(appdata).join("IconXray").join("config.toml"))
 }
 
 fn migrate_legacy_text(text: &str) -> Option<String> {

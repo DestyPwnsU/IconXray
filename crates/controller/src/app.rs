@@ -22,18 +22,17 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Shell::{NIN_BALLOONUSERCLICK, NIN_SELECT, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetMessageW, HWND_BROADCAST, KillTimer, MB_ICONERROR,
-    MB_ICONINFORMATION, MB_OK, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
-    SW_SHOWNORMAL, SetTimer,
-    TranslateMessage, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_TIMER, WNDCLASSW,
-    WS_EX_TOOLWINDOW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetMessageW, HWND_BROADCAST, KillTimer,
+    MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
+    RegisterWindowMessageW, SW_SHOWNORMAL, SetTimer, TranslateMessage, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU,
+    WM_DESTROY, WM_ENDSESSION, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW,
 };
 use windows::core::{Owned, PCWSTR, w};
 
 use crate::autostart;
 use crate::config_file::{self, FileConfig};
-use crate::guard::CrashLoopGuard;
 use crate::fog::{self, FogLayer};
+use crate::guard::CrashLoopGuard;
 use crate::i18n::{self, Key};
 use crate::injector::{self, AttachTimeout, Injection};
 use crate::tray::{self, MenuItem, Tray};
@@ -146,7 +145,14 @@ pub fn run(config_path: Option<PathBuf>, console: bool, started_by_autostart: bo
 }
 
 impl App {
-    fn new(hwnd: HWND, config_path: PathBuf, file: FileConfig, shared: SharedConfigWriter, dll: PathBuf, started_by_autostart: bool) -> Self {
+    fn new(
+        hwnd: HWND,
+        config_path: PathBuf,
+        file: FileConfig,
+        shared: SharedConfigWriter,
+        dll: PathBuf,
+        started_by_autostart: bool,
+    ) -> Self {
         // SAFETY: static name.
         let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
         let hotkeys = GlobalHotKeyManager::new()
@@ -209,7 +215,10 @@ impl App {
             WM_TRAY => match (lp.0 & 0xFFFF) as u32 {
                 NIN_SELECT | NIN_KEYSELECT => self.open_settings(crate::settings_ui::Tab::Home),
                 WM_CONTEXTMENU => {
-                    return Outcome::Menu { enabled: self.enabled, lang: self.lang() };
+                    return Outcome::Menu {
+                        enabled: self.enabled,
+                        lang: self.lang(),
+                    };
                 }
                 NIN_BALLOONUSERCLICK => open_logs(),
                 _ => {}
@@ -244,7 +253,7 @@ impl App {
         Outcome::Handled
     }
 
-        fn on_menu(&mut self, id: u32) {
+    fn on_menu(&mut self, id: u32) {
         match id {
             MENU_HOME => self.open_settings(crate::settings_ui::Tab::Home),
             MENU_ENABLED => self.set_enabled(!self.enabled),
@@ -417,7 +426,13 @@ impl App {
     // ---- settings -----------------------------------------------------------------------------------------
 
     fn open_settings(&self, tab: crate::settings_ui::Tab) {
-        crate::settings_ui::show(self.hwnd, self.config_path.clone(), &self.file, autostart::is_enabled(), tab);
+        crate::settings_ui::show(
+            self.hwnd,
+            self.config_path.clone(),
+            &self.file,
+            autostart::is_enabled(),
+            tab,
+        );
     }
 
     fn reload(&mut self) {
@@ -556,13 +571,33 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         Some(Outcome::Handled) => LRESULT(0),
         Some(Outcome::Menu { enabled, lang }) => {
             let items = [
-                MenuItem::Item { id: MENU_HOME, text: i18n::tr(lang, Key::TrayOpen), checked: false },
+                MenuItem::Item {
+                    id: MENU_HOME,
+                    text: i18n::tr(lang, Key::TrayOpen),
+                    checked: false,
+                },
                 MenuItem::Separator,
-                MenuItem::Item { id: MENU_ENABLED, text: i18n::tr(lang, Key::TrayEnabled), checked: enabled },
-                MenuItem::Item { id: MENU_SETTINGS, text: i18n::tr(lang, Key::TraySettings), checked: false },
-                MenuItem::Item { id: MENU_LOGS, text: i18n::tr(lang, Key::TrayLogs), checked: false },
+                MenuItem::Item {
+                    id: MENU_ENABLED,
+                    text: i18n::tr(lang, Key::TrayEnabled),
+                    checked: enabled,
+                },
+                MenuItem::Item {
+                    id: MENU_SETTINGS,
+                    text: i18n::tr(lang, Key::TraySettings),
+                    checked: false,
+                },
+                MenuItem::Item {
+                    id: MENU_LOGS,
+                    text: i18n::tr(lang, Key::TrayLogs),
+                    checked: false,
+                },
                 MenuItem::Separator,
-                MenuItem::Item { id: MENU_EXIT, text: i18n::tr(lang, Key::TrayExit), checked: false },
+                MenuItem::Item {
+                    id: MENU_EXIT,
+                    text: i18n::tr(lang, Key::TrayExit),
+                    checked: false,
+                },
             ];
             if let Some(id) = tray::show_menu(hwnd, &items) {
                 with_app(|app| app.on_menu(id));
@@ -660,7 +695,9 @@ fn post(hwnd: isize, msg: u32) {
 }
 
 /// Opens a file or folder with its default handler; files fall back to Notepad if no handler is registered.
-pub fn open_path(path: &Path) { open_file(path); }
+pub fn open_path(path: &Path) {
+    open_file(path);
+}
 fn open_file(path: &Path) {
     let target = to_wide(&path.to_string_lossy());
     // SAFETY: NUL-terminated strings that outlive the calls.

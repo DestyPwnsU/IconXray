@@ -111,7 +111,9 @@ pub fn active_alpha(config: &Config) -> u8 {
 }
 
 fn lerp_alpha(a: u8, b: u8, t_num: u32, t_den: u32) -> u8 {
-    if t_den == 0 { return b; }
+    if t_den == 0 {
+        return b;
+    }
     let a = i32::from(a);
     let b = i32::from(b);
     let t_num = t_num.min(t_den) as i32;
@@ -121,7 +123,9 @@ fn lerp_alpha(a: u8, b: u8, t_num: u32, t_den: u32) -> u8 {
 }
 
 fn twinkle_factor(config: &Config, state: ItemState) -> i32 {
-    if !config.twinkle || config.twinkle_strength_pct == 0 { return 0; }
+    if !config.twinkle || config.twinkle_strength_pct == 0 {
+        return 0;
+    }
     // Fast, lively, per-icon desynced twinkle. Mixed waves so icons don't blink in unison.
     let idx = state.item_index as u64;
     let t = state.now_ms as f64;
@@ -139,7 +143,11 @@ fn twinkle_factor(config: &Config, state: ItemState) -> i32 {
     // occasional soft sparkle pop per icon (deterministic, desynced)
     let pop_period = 900 + (idx % 9) * 170;
     let phase = (state.now_ms.wrapping_add(idx * 131)) % pop_period;
-    let pop = if phase < 90 { (1.0 - (phase as f64 / 90.0)) * 0.35 } else { 0.0 };
+    let pop = if phase < 90 {
+        (1.0 - (phase as f64 / 90.0)) * 0.35
+    } else {
+        0.0
+    };
     let v = (s + pop).clamp(-1.0, 1.0);
     (v * 500.0) as i32
 }
@@ -160,7 +168,11 @@ pub fn target_alpha(config: &Config, state: ItemState) -> u8 {
 
     let mut base = match config.mode {
         RevealMode::Flashlight => {
-            if state.near_cursor { max_a } else { idle_a }
+            if state.near_cursor {
+                max_a
+            } else {
+                idle_a
+            }
         }
         RevealMode::Xray => {
             let inner = config.inner_radius_px;
@@ -217,7 +229,10 @@ mod tests {
     }
 
     fn base_flashlight() -> Config {
-        Config { mode: RevealMode::Flashlight, ..Config::default() }
+        Config {
+            mode: RevealMode::Flashlight,
+            ..Config::default()
+        }
     }
 
     #[test]
@@ -229,7 +244,11 @@ mod tests {
 
     #[test]
     fn near_items_are_opaque_others_use_idle_opacity() {
-        let cfg = Config { idle_opacity_pct: 20, mode: RevealMode::Flashlight, ..Config::default() };
+        let cfg = Config {
+            idle_opacity_pct: 20,
+            mode: RevealMode::Flashlight,
+            ..Config::default()
+        };
         assert_eq!(target_alpha(&cfg, near()), OPAQUE);
         assert_eq!(target_alpha(&cfg, ItemState::default()), 51);
     }
@@ -239,38 +258,69 @@ mod tests {
         let cfg = base_flashlight();
         let idle_near = ItemState { idle: true, ..near() };
         assert_eq!(target_alpha(&cfg, idle_near), HIDDEN);
-        let idle_forced = ItemState { forced: true, idle: true, near_cursor: false, distance_px: 999, ..Default::default() };
+        let idle_forced = ItemState {
+            forced: true,
+            idle: true,
+            near_cursor: false,
+            distance_px: 999,
+            ..Default::default()
+        };
         assert_eq!(target_alpha(&cfg, idle_forced), OPAQUE);
     }
 
     #[test]
     fn disabled_draws_everything() {
-        let cfg = Config { enabled: false, mode: RevealMode::Flashlight, ..Config::default() };
+        let cfg = Config {
+            enabled: false,
+            mode: RevealMode::Flashlight,
+            ..Config::default()
+        };
         assert_eq!(target_alpha(&cfg, ItemState::default()), OPAQUE);
     }
 
     #[test]
     fn fade_false_still_respects_opacity_caps() {
         // fade controls animation timing (snap), not opacity caps/min visibility.
-        let cfg = Config { fade: false, idle_opacity_pct: 60, max_opacity_pct: 100, mode: RevealMode::Flashlight, ..Config::default() };
+        let cfg = Config {
+            fade: false,
+            idle_opacity_pct: 60,
+            max_opacity_pct: 100,
+            mode: RevealMode::Flashlight,
+            ..Config::default()
+        };
         assert_eq!(target_alpha(&cfg, ItemState::default()), 153);
-        let revealed = ItemState { near_cursor: true, distance_px: 0, ..Default::default() };
+        let revealed = ItemState {
+            near_cursor: true,
+            distance_px: 0,
+            ..Default::default()
+        };
         assert_eq!(target_alpha(&cfg, revealed), OPAQUE);
     }
 
     #[test]
     fn idle_opacity_maps_to_full_alpha_range() {
-        let at = |pct| idle_alpha(&Config { idle_opacity_pct: pct, ..Config::default() });
+        let at = |pct| {
+            idle_alpha(&Config {
+                idle_opacity_pct: pct,
+                ..Config::default()
+            })
+        };
         assert_eq!((at(0), at(50), at(100)), (0, 128, 255));
     }
 
     #[test]
     fn idle_threshold() {
-        let cfg = Config { hide_after_idle_ms: 1500, ..Config::default() };
+        let cfg = Config {
+            hide_after_idle_ms: 1500,
+            ..Config::default()
+        };
         assert!(!is_idle(&cfg, Some(1499)));
         assert!(is_idle(&cfg, Some(1500)));
         assert!(!is_idle(&cfg, None));
-        let never = Config { hide_after_idle_ms: 0, ..cfg };
+        let never = Config {
+            hide_after_idle_ms: 0,
+            ..cfg
+        };
         assert!(!is_idle(&never, Some(u64::MAX)));
     }
 
@@ -285,7 +335,16 @@ mod tests {
             fade: true,
             ..Config::default()
         };
-        let at = |d| target_alpha(&cfg, ItemState { distance_px: d, near_cursor: d <= 200, ..Default::default() });
+        let at = |d| {
+            target_alpha(
+                &cfg,
+                ItemState {
+                    distance_px: d,
+                    near_cursor: d <= 200,
+                    ..Default::default()
+                },
+            )
+        };
         assert_eq!(at(0), 255);
         assert_eq!(at(100), 255);
         assert_eq!(at(200), 0);
@@ -306,10 +365,23 @@ mod tests {
             fade: true,
             ..Config::default()
         };
-        let far = target_alpha(&cfg, ItemState { distance_px: 100, ..Default::default() });
-        let near = target_alpha(&cfg, ItemState { distance_px: 0, near_cursor: true, ..Default::default() });
-                assert!(far >= 25 && far <= 26, "far={far}"); // ~10%
-        assert!(near >= 204 && near <= 204, "near={near}"); // 80%
+        let far = target_alpha(
+            &cfg,
+            ItemState {
+                distance_px: 100,
+                ..Default::default()
+            },
+        );
+        let near = target_alpha(
+            &cfg,
+            ItemState {
+                distance_px: 0,
+                near_cursor: true,
+                ..Default::default()
+            },
+        );
+        assert!((25..=26).contains(&far), "far={far}"); // ~10%
+        assert!(near == 204, "near={near}"); // 80%
         assert!(near > far);
     }
 

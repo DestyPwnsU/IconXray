@@ -369,7 +369,10 @@ mod tests {
         assert_eq!(huge.color_rgb, 0x00FF_FFFF);
         assert!(!FogSettings::default().sanitized().enabled, "off by default");
         assert!(!FogSettings::default().sanitized().halo, "halo off by default");
-        assert!(HALO_ALPHA <= FogSettings::default().alpha_byte().max(64), "halo stays under the 25 % cap");
+        assert!(
+            HALO_ALPHA <= FogSettings::default().alpha_byte().max(64),
+            "halo stays under the 25 % cap"
+        );
         let halo_only = FogSettings {
             halo: true,
             ..FogSettings::default()

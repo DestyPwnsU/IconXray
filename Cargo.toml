@@ -9,12 +9,12 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.8"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.91"
 license = "MIT"
-authors = ["LeagueRaINi"]
-repository = "https://github.com/LeagueRaINi/desktop-flashlight"
+authors = ["LeagueRaINi", "DestyPwnsU"]
+repository = "https://github.com/DestyPwnsU/IconXray"
 publish = false
 
 [workspace.dependencies]

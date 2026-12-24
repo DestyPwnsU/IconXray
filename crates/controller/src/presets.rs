@@ -217,10 +217,7 @@ pub fn save(config_path: &Path, presets: &[CustomPreset]) -> anyhow::Result<()> 
 
 /// Adds `preset` or replaces the existing preset with the same name (case-insensitive). Returns its index.
 pub fn upsert(list: &mut Vec<CustomPreset>, preset: CustomPreset) -> usize {
-    if let Some(pos) = list
-        .iter()
-        .position(|p| p.name.eq_ignore_ascii_case(&preset.name))
-    {
+    if let Some(pos) = list.iter().position(|p| p.name.eq_ignore_ascii_case(&preset.name)) {
         list[pos] = preset;
         return pos;
     }
@@ -243,23 +240,27 @@ mod tests {
 
     #[test]
     fn captures_and_applies_only_preset_fields() {
-        let mut cfg = FileConfig::default();
-        cfg.hotkey = "Ctrl+Alt+Q".to_owned();
-        cfg.language = "de".to_owned();
-        cfg.show_home_on_startup = true;
-        cfg.settings_window_x = 333;
-        cfg.fog = true;
-        cfg.halo = true;
-        cfg.fog_opacity = 20;
-        cfg.shape = "star".to_owned();
+        let cfg = FileConfig {
+            hotkey: "Ctrl+Alt+Q".to_owned(),
+            language: "de".to_owned(),
+            show_home_on_startup: true,
+            settings_window_x: 333,
+            fog: true,
+            halo: true,
+            fog_opacity: 20,
+            shape: "star".to_owned(),
+            ..Default::default()
+        };
         let preset = CustomPreset {
             name: "Mine".to_owned(),
             ..CustomPreset::from_config(&cfg)
         };
-        let mut target = FileConfig::default();
-        target.hotkey = "Ctrl+Alt+Z".to_owned();
-        target.language = "fr".to_owned();
-        target.settings_window_x = 77;
+        let mut target = FileConfig {
+            hotkey: "Ctrl+Alt+Z".to_owned(),
+            language: "fr".to_owned(),
+            settings_window_x: 77,
+            ..Default::default()
+        };
         preset.apply_to(&mut target);
         assert_eq!(target.hotkey, "Ctrl+Alt+Z", "hotkey is not part of a preset");
         assert_eq!(target.language, "fr");

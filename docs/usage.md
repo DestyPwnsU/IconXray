@@ -25,7 +25,7 @@ The window has four tabs:
 
 | Tab | Contents |
 | --- | --- |
-| **Home** | Simple preset picker: big buttons for X-Ray, Flashlight, Ghost, Twinkle and Pinpoint Snap, a short description of the chosen look, a **Fine-tune...** button, and **Custom presets** to save, apply, rename or delete your own looks |
+| **Home** | Simple preset picker: big buttons for X-Ray, Flashlight, Ghost, Twinkle and Pinpoint Snap, a short description of the chosen look, and **Custom presets** to save, apply, rename or delete your own looks |
 | **Fine-tune** | Every setting in one place: reveal style, shape, radii, opacity, fade, twinkle and idle controls |
 | **Settings** | Hotkey, language, Start with Windows, Start in tray on startup, keep selected icons visible, reveal over other windows, and shortcuts to the config file and logs |
 | **About** | Short description, license/attribution and a link to GitHub |
