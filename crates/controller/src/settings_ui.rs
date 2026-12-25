@@ -4,19 +4,25 @@
 
 use std::cell::RefCell;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{DEFAULT_GUI_FONT, DeleteObject, GetStockObject, HGDIOBJ};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{DEFAULT_GUI_FONT, DeleteObject, GetStockObject, HGDIOBJ, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::{TBM_SETPOS, TBM_SETRANGE, TRACKBAR_CLASSW, WC_BUTTONW, WC_COMBOBOXW, WC_STATICW};
+use windows::Win32::UI::Controls::{
+    SetScrollInfo, ShowScrollBar, TBM_SETPOS, TBM_SETRANGE, TRACKBAR_CLASSW, WC_BUTTONW, WC_COMBOBOXW, WC_STATICW,
+};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     BS_AUTOCHECKBOX, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT, CB_SETCURSEL, CBS_DROPDOWNLIST, CREATESTRUCTW,
-    CreateWindowExW, DefWindowProcW, DestroyWindow, EN_KILLFOCUS, GetDlgItem, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW, IsWindowVisible, KillTimer, LoadCursorW, PostMessageW,
-    RegisterClassW, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
-    SetWindowTextW, ShowWindow, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_HSCROLL,
-    WM_NCDESTROY, WM_SETFONT, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW, WS_SYSMENU, WS_TABSTOP,
-    WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, EN_KILLFOCUS, GW_CHILD, GW_HWNDNEXT, GetClientRect, GetDlgItem,
+    GetScrollInfo, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW,
+    IsWindowVisible, KillTimer, LoadCursorW, MINMAXINFO, PostMessageW, RegisterClassW, SB_BOTTOM, SB_LINEDOWN,
+    SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS,
+    SIF_RANGE, SIF_TRACKPOS, SPI_GETWORKAREA, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOSIZE,
+    SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
+    ShowWindow, SystemParametersInfoW, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY,
+    WM_GETMINMAXINFO, WM_HSCROLL, WM_MOUSEWHEEL, WM_NCDESTROY, WM_SETFONT, WM_SIZE, WM_TIMER, WM_VSCROLL, WNDCLASSW,
+    WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_SYSMENU, WS_TABSTOP, WS_THICKFRAME, WS_VISIBLE,
+    WS_VSCROLL,
 };
 
 use windows::core::{PCWSTR, w};
@@ -38,6 +44,13 @@ pub enum Tab {
 }
 
 const CLASS_NAME: PCWSTR = w!("IconXray.Settings");
+
+/// Height of the tallest tab layout (footer tip ends near y=684).
+const CONTENT_HEIGHT: i32 = 700;
+const MIN_WINDOW_W: i32 = 760;
+const MIN_WINDOW_H: i32 = 360;
+const WINDOW_W: i32 = 760;
+const WINDOW_H: i32 = 760;
 
 const ID_TAB_HOME: i32 = 90;
 const ID_TAB_SETTINGS: i32 = 91;
@@ -143,6 +156,10 @@ struct UiState {
     preset: i32,
     /// Larger font for the Home preset buttons; deleted when the window is destroyed.
     big_font: HGDIOBJ,
+    /// Vertical scroll offset in pixels (0 = top).
+    scroll_y: i32,
+    /// Child controls with their unscrolled client positions (hwnd, x, y).
+    children: Vec<(HWND, i32, i32)>,
 }
 
 thread_local! {
@@ -184,16 +201,17 @@ unsafe fn create_window(
     };
     let _ = RegisterClassW(&class);
 
-    let x = if cfg.settings_window_x == 0 {
+    let x0 = if cfg.settings_window_x == 0 {
         120
     } else {
         cfg.settings_window_x
     };
-    let y0 = if cfg.settings_window_y == 0 {
+    let y00 = if cfg.settings_window_y == 0 {
         120
     } else {
         cfg.settings_window_y
     };
+    let (x, y0, w0, h0) = clamp_window_rect(x0, y00, WINDOW_W, WINDOW_H);
     let lang = i18n::parse(&cfg.language);
     let big_font = ui_font(18, 600);
     let state = Box::new(UiState {
@@ -204,16 +222,18 @@ unsafe fn create_window(
         language_code: cfg.language.clone(),
         preset: 0,
         big_font,
+        scroll_y: 0,
+        children: Vec::new(),
     });
     let hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW,
         CLASS_NAME,
         w!("IconXray"),
-        WS_CAPTION | WS_SYSMENU | WINDOW_STYLE(WS_VISIBLE.0),
+        WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_VSCROLL | WINDOW_STYLE(WS_VISIBLE.0),
         x,
         y0,
-        730,
-        720,
+        w0,
+        h0,
         None,
         None,
         Some(instance.into()),
@@ -974,6 +994,7 @@ unsafe fn create_window(
 
     reload_custom_combo(hwnd, Some(0));
     set_tab(hwnd, tab);
+    init_scroll(hwnd);
     let _ = ShowWindow(hwnd, SW_SHOW);
     let _ = SetForegroundWindow(hwnd);
     UI_HWND.with(|c| *c.borrow_mut() = Some(hwnd.0 as isize));
@@ -2003,8 +2024,196 @@ unsafe fn persist_window_pos(hwnd: HWND) {
     }
 }
 
+/// Fit a restored window position and size inside the primary monitor work area.
+unsafe fn clamp_window_rect(x: i32, y: i32, w: i32, h: i32) -> (i32, i32, i32, i32) {
+    let mut wa = RECT::default();
+    if SystemParametersInfoW(
+        SPI_GETWORKAREA,
+        0,
+        Some(&mut wa as *mut _ as *mut core::ffi::c_void),
+        Default::default(),
+    )
+    .is_err()
+    {
+        return (x, y, w, h);
+    }
+    let aw = wa.right - wa.left;
+    let ah = wa.bottom - wa.top;
+    if aw <= 0 || ah <= 0 {
+        return (x, y, w, h);
+    }
+    let cw = w.min(aw);
+    let ch = h.min(ah);
+    let cx = x.clamp(wa.left, (wa.right - cw).max(wa.left));
+    let cy = y.clamp(wa.top, (wa.bottom - ch).max(wa.top));
+    (cx, cy, cw, ch)
+}
+
+/// Record each child's unscrolled position and set up the vertical scrollbar.
+unsafe fn init_scroll(hwnd: HWND) {
+    let ptr = state_ptr(hwnd);
+    if ptr.is_null() {
+        return;
+    }
+    let mut children: Vec<(HWND, i32, i32)> = Vec::new();
+    let mut child = GetWindow(hwnd, GW_CHILD).unwrap_or_default();
+    while !child.0.is_null() {
+        let mut rc = RECT::default();
+        if GetWindowRect(child, &mut rc).is_ok() {
+            let mut pt = POINT { x: rc.left, y: rc.top };
+            let _ = ScreenToClient(hwnd, &mut pt);
+            children.push((child, pt.x, pt.y));
+        }
+        child = GetWindow(child, GW_HWNDNEXT).unwrap_or_default();
+    }
+    let state = &mut *ptr;
+    state.children = children;
+    state.scroll_y = 0;
+    update_scrollbar(hwnd);
+}
+
+/// Move all child controls by the current scroll offset.
+unsafe fn apply_scroll(state: &UiState) {
+    for &(child, x, y) in &state.children {
+        let _ = SetWindowPos(
+            child,
+            None,
+            x,
+            y - state.scroll_y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// Clamp the scroll offset to the current client height and refresh the scrollbar.
+unsafe fn update_scrollbar(hwnd: HWND) {
+    let ptr = state_ptr(hwnd);
+    if ptr.is_null() {
+        return;
+    }
+    let mut rc = RECT::default();
+    if GetClientRect(hwnd, &mut rc).is_err() {
+        return;
+    }
+    let client_h = (rc.bottom - rc.top).max(1);
+    let max_scroll = (CONTENT_HEIGHT - client_h).max(0);
+    let state = &mut *ptr;
+    let old_y = state.scroll_y;
+    state.scroll_y = state.scroll_y.clamp(0, max_scroll);
+    if state.scroll_y != old_y {
+        apply_scroll(state);
+    }
+    let si = SCROLLINFO {
+        cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
+        fMask: SIF_RANGE | SIF_PAGE | SIF_POS,
+        nMin: 0,
+        nMax: (CONTENT_HEIGHT - 1).max(0),
+        nPage: client_h as u32,
+        nPos: state.scroll_y,
+        ..Default::default()
+    };
+    let _ = SetScrollInfo(hwnd, SB_VERT, &si, true);
+    let _ = ShowScrollBar(hwnd, SB_VERT, max_scroll > 0);
+}
+
+/// Scroll the content to `target` (clamped) and move every child control.
+unsafe fn scroll_to(hwnd: HWND, target: i32) {
+    let ptr = state_ptr(hwnd);
+    if ptr.is_null() {
+        return;
+    }
+    let mut rc = RECT::default();
+    if GetClientRect(hwnd, &mut rc).is_err() {
+        return;
+    }
+    let client_h = (rc.bottom - rc.top).max(1);
+    let max_scroll = (CONTENT_HEIGHT - client_h).max(0);
+    let state = &mut *ptr;
+    let new_y = target.clamp(0, max_scroll);
+    if new_y == state.scroll_y {
+        return;
+    }
+    state.scroll_y = new_y;
+    apply_scroll(state);
+    let si = SCROLLINFO {
+        cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
+        fMask: SIF_POS,
+        nPos: new_y,
+        ..Default::default()
+    };
+    let _ = SetScrollInfo(hwnd, SB_VERT, &si, true);
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        WM_GETMINMAXINFO => {
+            let mmi = &mut *(lp.0 as *mut MINMAXINFO);
+            mmi.ptMinTrackSize.x = MIN_WINDOW_W;
+            mmi.ptMinTrackSize.y = MIN_WINDOW_H;
+            LRESULT(0)
+        }
+        WM_SIZE => {
+            update_scrollbar(hwnd);
+            LRESULT(0)
+        }
+        WM_VSCROLL => {
+            let ptr = state_ptr(hwnd);
+            if !ptr.is_null() {
+                let mut rc = RECT::default();
+                let page = if GetClientRect(hwnd, &mut rc).is_ok() {
+                    (rc.bottom - rc.top).max(1)
+                } else {
+                    1
+                };
+                let cur = (*ptr).scroll_y;
+                let code = (wp.0 & 0xffff) as u32;
+                let target = if code == SB_LINEUP.0 as u32 {
+                    cur - 32
+                } else if code == SB_LINEDOWN.0 as u32 {
+                    cur + 32
+                } else if code == SB_PAGEUP.0 as u32 {
+                    cur - page
+                } else if code == SB_PAGEDOWN.0 as u32 {
+                    cur + page
+                } else if code == SB_THUMBTRACK.0 as u32 || code == SB_THUMBPOSITION.0 as u32 {
+                    let mut si = SCROLLINFO {
+                        cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
+                        fMask: SIF_TRACKPOS,
+                        ..Default::default()
+                    };
+                    if GetScrollInfo(hwnd, SB_VERT, &mut si).is_ok() {
+                        si.nTrackPos
+                    } else {
+                        cur
+                    }
+                } else if code == SB_TOP.0 as u32 {
+                    0
+                } else if code == SB_BOTTOM.0 as u32 {
+                    CONTENT_HEIGHT
+                } else {
+                    cur
+                };
+                scroll_to(hwnd, target);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            let ptr = state_ptr(hwnd);
+            if !ptr.is_null() {
+                let mut rc = RECT::default();
+                let page = if GetClientRect(hwnd, &mut rc).is_ok() {
+                    (rc.bottom - rc.top).max(1)
+                } else {
+                    1
+                };
+                let delta = ((wp.0 >> 16) as i16) as i32;
+                let step = (delta * page / 240).clamp(-page, page);
+                scroll_to(hwnd, (*ptr).scroll_y - step);
+            }
+            LRESULT(0)
+        }
         WM_CREATE => {
             let cs = &*(lp.0 as *const CREATESTRUCTW);
             let state = cs.lpCreateParams as *mut UiState;
