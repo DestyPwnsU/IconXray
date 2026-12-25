@@ -36,7 +36,7 @@ Real desktop icons stay hidden until your cursor gets close, then fade in smooth
 
 ## Download and run
 
-Get the portable zip from the **[latest release](https://github.com/DestyPwnsU/IconXray/releases/latest)**.
+⬇️ **[Download the latest release](https://github.com/DestyPwnsU/IconXray/releases/latest)** (portable zip, no installer).
 
 1. Download `IconXray-v1.0.1-win64.zip` and `SHA256SUMS.txt`.
 2. Check the zip hash: `Get-FileHash .\IconXray-v1.0.1-win64.zip -Algorithm SHA256` (must match `SHA256SUMS.txt`).
