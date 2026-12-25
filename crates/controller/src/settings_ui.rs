@@ -7,22 +7,18 @@ use std::cell::RefCell;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DEFAULT_GUI_FONT, DeleteObject, GetStockObject, HGDIOBJ, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::{
-    SetScrollInfo, ShowScrollBar, TBM_SETPOS, TBM_SETRANGE, TRACKBAR_CLASSW, WC_BUTTONW, WC_COMBOBOXW, WC_STATICW,
-};
+use windows::Win32::UI::Controls::{TBM_SETPOS, TBM_SETRANGE, TRACKBAR_CLASSW, WC_BUTTONW, WC_COMBOBOXW, WC_STATICW};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     BS_AUTOCHECKBOX, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT, CB_SETCURSEL, CBS_DROPDOWNLIST, CREATESTRUCTW,
-    CreateWindowExW, DefWindowProcW, DestroyWindow, EN_KILLFOCUS, GW_CHILD, GW_HWNDNEXT, GetClientRect, GetDlgItem,
-    GetScrollInfo, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW,
-    IsWindowVisible, KillTimer, LoadCursorW, MINMAXINFO, PostMessageW, RegisterClassW, SB_BOTTOM, SB_LINEDOWN,
-    SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS,
-    SIF_RANGE, SIF_TRACKPOS, SPI_GETWORKAREA, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOSIZE,
-    SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
-    ShowWindow, SystemParametersInfoW, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY,
-    WM_GETMINMAXINFO, WM_HSCROLL, WM_MOUSEWHEEL, WM_NCDESTROY, WM_SETFONT, WM_SIZE, WM_TIMER, WM_VSCROLL, WNDCLASSW,
-    WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_SYSMENU, WS_TABSTOP, WS_THICKFRAME, WS_VISIBLE,
-    WS_VSCROLL,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, EN_KILLFOCUS, GW_CHILD, GW_HWNDNEXT, GetClientRect, GetDlgCtrlID,
+    GetDlgItem, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, HMENU, IDC_ARROW,
+    IsWindowVisible, KillTimer, LoadCursorW, MINMAXINFO, PostMessageW, RegisterClassW, SPI_GETWORKAREA, SW_HIDE,
+    SW_SHOW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, SystemParametersInfoW, WINDOW_STYLE, WM_APP, WM_CLOSE,
+    WM_COMMAND, WM_CREATE, WM_DESTROY, WM_GETMINMAXINFO, WM_HSCROLL, WM_NCDESTROY, WM_SETFONT, WM_SIZE, WM_TIMER,
+    WNDCLASSW, WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_SYSMENU, WS_TABSTOP, WS_THICKFRAME,
+    WS_VISIBLE,
 };
 
 use windows::core::{PCWSTR, w};
@@ -45,12 +41,16 @@ pub enum Tab {
 
 const CLASS_NAME: PCWSTR = w!("IconXray.Settings");
 
-/// Height of the tallest tab layout (footer tip ends near y=684).
-const CONTENT_HEIGHT: i32 = 700;
-const MIN_WINDOW_W: i32 = 760;
-const MIN_WINDOW_H: i32 = 360;
+/// Design-space canvas of every tab layout (all controls are placed inside it).
+const DESIGN_W: i32 = 760;
+const DESIGN_H: i32 = 700;
+const MIN_WINDOW_W: i32 = 520;
+const MIN_WINDOW_H: i32 = 380;
 const WINDOW_W: i32 = 760;
 const WINDOW_H: i32 = 760;
+/// Font pixel heights at scale 1; both fonts are recreated smaller or larger on resize.
+const FONT_PX: i32 = 13;
+const BIG_FONT_PX: i32 = 18;
 
 const ID_TAB_HOME: i32 = 90;
 const ID_TAB_SETTINGS: i32 = 91;
@@ -154,12 +154,17 @@ struct UiState {
     language: i18n::Language,
     language_code: String,
     preset: i32,
-    /// Larger font for the Home preset buttons; deleted when the window is destroyed.
+    /// Regular UI font; recreated on resize and deleted when the window is destroyed.
+    font: HGDIOBJ,
+    /// Larger font for the Home preset buttons; recreated on resize and deleted when the window is destroyed.
     big_font: HGDIOBJ,
-    /// Vertical scroll offset in pixels (0 = top).
-    scroll_y: i32,
-    /// Child controls with their unscrolled client positions (hwnd, x, y).
-    children: Vec<(HWND, i32, i32)>,
+    /// Current font pixel heights, so fonts are only recreated when the size really changes.
+    font_px: i32,
+    big_px: i32,
+    /// Child controls with their control id and design-space rectangle.
+    children: Vec<(HWND, i32, RECT)>,
+    /// True after the initial layout was captured (before that, resizes are ignored).
+    layout_ready: bool,
 }
 
 thread_local! {
@@ -213,7 +218,8 @@ unsafe fn create_window(
     };
     let (x, y0, w0, h0) = clamp_window_rect(x0, y00, WINDOW_W, WINDOW_H);
     let lang = i18n::parse(&cfg.language);
-    let big_font = ui_font(18, 600);
+    let font = ui_font(FONT_PX, 400);
+    let big_font = ui_font(BIG_FONT_PX, 600);
     let state = Box::new(UiState {
         parent,
         config_path,
@@ -221,15 +227,18 @@ unsafe fn create_window(
         language: lang,
         language_code: cfg.language.clone(),
         preset: 0,
+        font,
         big_font,
-        scroll_y: 0,
+        font_px: FONT_PX,
+        big_px: BIG_FONT_PX,
         children: Vec::new(),
+        layout_ready: false,
     });
     let hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW,
         CLASS_NAME,
         w!("IconXray"),
-        WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_VSCROLL | WINDOW_STYLE(WS_VISIBLE.0),
+        WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MAXIMIZEBOX | WINDOW_STYLE(WS_VISIBLE.0),
         x,
         y0,
         w0,
@@ -240,7 +249,6 @@ unsafe fn create_window(
         Some(Box::into_raw(state) as *const _),
     )?;
 
-    let font = GetStockObject(DEFAULT_GUI_FONT);
     let lx = 16i32;
     let cx = 250i32;
     let vw = 280i32;
@@ -994,7 +1002,7 @@ unsafe fn create_window(
 
     reload_custom_combo(hwnd, Some(0));
     set_tab(hwnd, tab);
-    init_scroll(hwnd);
+    init_layout(hwnd);
     let _ = ShowWindow(hwnd, SW_SHOW);
     let _ = SetForegroundWindow(hwnd);
     UI_HWND.with(|c| *c.borrow_mut() = Some(hwnd.0 as isize));
@@ -2049,101 +2057,133 @@ unsafe fn clamp_window_rect(x: i32, y: i32, w: i32, h: i32) -> (i32, i32, i32, i
     (cx, cy, cw, ch)
 }
 
-/// Record each child's unscrolled position and set up the vertical scrollbar.
-unsafe fn init_scroll(hwnd: HWND) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Label,
+    Edit,
+    Check,
+    Button,
+    BigButton,
+    Combo,
+    Slider,
+}
+
+fn kind_for(id: i32) -> Kind {
+    match id {
+        ID_CUSTOM_LIST | ID_MODE | ID_SHAPE | ID_LANGUAGE => Kind::Combo,
+        ID_CUSTOM_NAME | ID_FOG_COLOR | ID_HOTKEY => Kind::Edit,
+        ID_INNER | ID_OUTER | ID_RADIUS | ID_IDLE_OPACITY | ID_MAX_OPACITY | ID_FADE_IN | ID_FADE_OUT | ID_FADE_FPS
+        | ID_HIDE_IDLE | ID_TWINKLE_STRENGTH | ID_TWINKLE_SPEED | ID_FOG_OPACITY | ID_PEEK_OPACITY | ID_PEEK_MS => {
+            Kind::Slider
+        }
+        ID_PRESET_XRAY | ID_PRESET_FLASHLIGHT | ID_PRESET_GHOST | ID_PRESET_TWINKLE | ID_PRESET_PINPOINT => {
+            Kind::BigButton
+        }
+        ID_FADE | ID_TWINKLE | ID_ALWAYS_SELECTED | ID_AUTOSTART | ID_START_IN_TRAY | ID_FOG | ID_HALO | ID_PEEK
+        | ID_REVEAL_WINDOWS => Kind::Check,
+        200..=329 => Kind::Label,
+        _ => Kind::Button,
+    }
+}
+
+/// Record each child control's design-space rectangle, then lay everything out for the current size.
+unsafe fn init_layout(hwnd: HWND) {
     let ptr = state_ptr(hwnd);
     if ptr.is_null() {
         return;
     }
-    let mut children: Vec<(HWND, i32, i32)> = Vec::new();
+    let mut children: Vec<(HWND, i32, RECT)> = Vec::new();
     let mut child = GetWindow(hwnd, GW_CHILD).unwrap_or_default();
     while !child.0.is_null() {
         let mut rc = RECT::default();
         if GetWindowRect(child, &mut rc).is_ok() {
-            let mut pt = POINT { x: rc.left, y: rc.top };
-            let _ = ScreenToClient(hwnd, &mut pt);
-            children.push((child, pt.x, pt.y));
+            let mut tl = POINT { x: rc.left, y: rc.top };
+            let mut br = POINT {
+                x: rc.right,
+                y: rc.bottom,
+            };
+            let _ = ScreenToClient(hwnd, &mut tl);
+            let _ = ScreenToClient(hwnd, &mut br);
+            children.push((
+                child,
+                GetDlgCtrlID(child),
+                RECT {
+                    left: tl.x,
+                    top: tl.y,
+                    right: br.x,
+                    bottom: br.y,
+                },
+            ));
         }
         child = GetWindow(child, GW_HWNDNEXT).unwrap_or_default();
     }
     let state = &mut *ptr;
     state.children = children;
-    state.scroll_y = 0;
-    update_scrollbar(hwnd);
+    state.layout_ready = true;
+    relayout(hwnd);
 }
 
-/// Move all child controls by the current scroll offset.
-unsafe fn apply_scroll(state: &UiState) {
-    for &(child, x, y) in &state.children {
-        let _ = SetWindowPos(
-            child,
-            None,
-            x,
-            y - state.scroll_y,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-        );
-    }
-}
-
-/// Clamp the scroll offset to the current client height and refresh the scrollbar.
-unsafe fn update_scrollbar(hwnd: HWND) {
+/// Scale every control and both fonts uniformly so the whole canvas fits the client area.
+unsafe fn relayout(hwnd: HWND) {
     let ptr = state_ptr(hwnd);
-    if ptr.is_null() {
+    if ptr.is_null() || !(*ptr).layout_ready {
         return;
     }
     let mut rc = RECT::default();
     if GetClientRect(hwnd, &mut rc).is_err() {
         return;
     }
-    let client_h = (rc.bottom - rc.top).max(1);
-    let max_scroll = (CONTENT_HEIGHT - client_h).max(0);
+    let cw = (rc.right - rc.left).max(1);
+    let ch = (rc.bottom - rc.top).max(1);
+    // Uniform scale: nothing is stretched or smushed, and nothing leaves the client area.
+    let s = (cw as f32 / DESIGN_W as f32).min(ch as f32 / DESIGN_H as f32).max(0.1);
+    let font_px = ((FONT_PX as f32 * s).round() as i32).max(8);
+    let big_px = ((BIG_FONT_PX as f32 * s).round() as i32).max(10);
     let state = &mut *ptr;
-    let old_y = state.scroll_y;
-    state.scroll_y = state.scroll_y.clamp(0, max_scroll);
-    if state.scroll_y != old_y {
-        apply_scroll(state);
+    let font_changed = font_px != state.font_px || big_px != state.big_px;
+    if font_changed {
+        let new_font = ui_font(font_px, 400);
+        let new_big = ui_font(big_px, 600);
+        let old_font = state.font;
+        let old_big = state.big_font;
+        state.font = new_font;
+        state.big_font = new_big;
+        state.font_px = font_px;
+        state.big_px = big_px;
+        for &(child, id, _) in &state.children {
+            let f = if kind_for(id) == Kind::BigButton {
+                state.big_font
+            } else {
+                state.font
+            };
+            let _ = SendMessageW(child, WM_SETFONT, Some(WPARAM(f.0 as usize)), Some(LPARAM(1)));
+        }
+        if !old_font.0.is_null() {
+            let _ = DeleteObject(old_font);
+        }
+        if !old_big.0.is_null() {
+            let _ = DeleteObject(old_big);
+        }
     }
-    let si = SCROLLINFO {
-        cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
-        fMask: SIF_RANGE | SIF_PAGE | SIF_POS,
-        nMin: 0,
-        nMax: (CONTENT_HEIGHT - 1).max(0),
-        nPage: client_h as u32,
-        nPos: state.scroll_y,
-        ..Default::default()
-    };
-    let _ = SetScrollInfo(hwnd, SB_VERT, &si, true);
-    let _ = ShowScrollBar(hwnd, SB_VERT, max_scroll > 0);
-}
-
-/// Scroll the content to `target` (clamped) and move every child control.
-unsafe fn scroll_to(hwnd: HWND, target: i32) {
-    let ptr = state_ptr(hwnd);
-    if ptr.is_null() {
-        return;
+    let ox = ((cw as f32 - DESIGN_W as f32 * s) / 2.0).round() as i32;
+    for &(child, id, base) in &state.children {
+        let x = ox + (base.left as f32 * s).round() as i32;
+        let y = (base.top as f32 * s).round() as i32;
+        let w = ((base.right - base.left) as f32 * s).round().max(1.0) as i32;
+        let h0 = ((base.bottom - base.top) as f32 * s).round().max(1.0) as i32;
+        // Small floors keep control chrome (check box, slider thumb, text) usable when scaled down.
+        let kind = kind_for(id);
+        let h = match kind {
+            Kind::Label => h0.max(font_px + 3),
+            Kind::Edit => h0.max(font_px + 6),
+            Kind::Check => h0.max(13),
+            Kind::Button => h0.max(font_px + 8),
+            Kind::BigButton => h0.max(big_px + 10),
+            Kind::Combo => h0.max(90),
+            Kind::Slider => h0.max(18),
+        };
+        let _ = SetWindowPos(child, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
     }
-    let mut rc = RECT::default();
-    if GetClientRect(hwnd, &mut rc).is_err() {
-        return;
-    }
-    let client_h = (rc.bottom - rc.top).max(1);
-    let max_scroll = (CONTENT_HEIGHT - client_h).max(0);
-    let state = &mut *ptr;
-    let new_y = target.clamp(0, max_scroll);
-    if new_y == state.scroll_y {
-        return;
-    }
-    state.scroll_y = new_y;
-    apply_scroll(state);
-    let si = SCROLLINFO {
-        cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
-        fMask: SIF_POS,
-        nPos: new_y,
-        ..Default::default()
-    };
-    let _ = SetScrollInfo(hwnd, SB_VERT, &si, true);
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -2155,63 +2195,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             LRESULT(0)
         }
         WM_SIZE => {
-            update_scrollbar(hwnd);
-            LRESULT(0)
-        }
-        WM_VSCROLL => {
-            let ptr = state_ptr(hwnd);
-            if !ptr.is_null() {
-                let mut rc = RECT::default();
-                let page = if GetClientRect(hwnd, &mut rc).is_ok() {
-                    (rc.bottom - rc.top).max(1)
-                } else {
-                    1
-                };
-                let cur = (*ptr).scroll_y;
-                let code = (wp.0 & 0xffff) as u32;
-                let target = if code == SB_LINEUP.0 as u32 {
-                    cur - 32
-                } else if code == SB_LINEDOWN.0 as u32 {
-                    cur + 32
-                } else if code == SB_PAGEUP.0 as u32 {
-                    cur - page
-                } else if code == SB_PAGEDOWN.0 as u32 {
-                    cur + page
-                } else if code == SB_THUMBTRACK.0 as u32 || code == SB_THUMBPOSITION.0 as u32 {
-                    let mut si = SCROLLINFO {
-                        cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
-                        fMask: SIF_TRACKPOS,
-                        ..Default::default()
-                    };
-                    if GetScrollInfo(hwnd, SB_VERT, &mut si).is_ok() {
-                        si.nTrackPos
-                    } else {
-                        cur
-                    }
-                } else if code == SB_TOP.0 as u32 {
-                    0
-                } else if code == SB_BOTTOM.0 as u32 {
-                    CONTENT_HEIGHT
-                } else {
-                    cur
-                };
-                scroll_to(hwnd, target);
-            }
-            LRESULT(0)
-        }
-        WM_MOUSEWHEEL => {
-            let ptr = state_ptr(hwnd);
-            if !ptr.is_null() {
-                let mut rc = RECT::default();
-                let page = if GetClientRect(hwnd, &mut rc).is_ok() {
-                    (rc.bottom - rc.top).max(1)
-                } else {
-                    1
-                };
-                let delta = ((wp.0 >> 16) as i16) as i32;
-                let step = (delta * page / 240).clamp(-page, page);
-                scroll_to(hwnd, (*ptr).scroll_y - step);
-            }
+            relayout(hwnd);
             LRESULT(0)
         }
         WM_CREATE => {
@@ -2326,6 +2310,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             if !ptr.is_null() {
                 SetWindowLongPtrW(hwnd, windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA, 0);
                 let state = Box::from_raw(ptr);
+                if !state.font.0.is_null() {
+                    let _ = DeleteObject(state.font);
+                }
                 if !state.big_font.0.is_null() {
                     let _ = DeleteObject(state.big_font);
                 }
