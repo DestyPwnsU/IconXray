@@ -6,7 +6,7 @@
 Real desktop icons stay hidden until your cursor gets close, then fade in smoothly.</p>
 
 <p align="center">
-  <a href="https://github.com/DestyPwnsU/IconXray/releases/latest"><img src="https://img.shields.io/github/v/release/DestyPwnsU/IconXray?label=DOWNLOAD%20LATEST&style=for-the-badge&color=111111" alt="Download latest release"></a>
+  <a href="https://github.com/DestyPwnsU/IconXray/releases/latest"><img src="https://img.shields.io/badge/DOWNLOAD%20LATEST-v1.0.1-111111?style=for-the-badge" alt="Download latest release (v1.0.1)"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?style=for-the-badge" alt="Windows 10/11 x64">
   <img src="https://img.shields.io/badge/license-MIT-2ea44f?style=for-the-badge" alt="MIT License">
 </p>
@@ -36,7 +36,7 @@ Real desktop icons stay hidden until your cursor gets close, then fade in smooth
 
 ## Download and run
 
-⬇️ **[Download the latest release](https://github.com/DestyPwnsU/IconXray/releases/latest)** (portable zip, no installer).
+⬇️ **Latest version: v1.0.1.** **[Download v1.0.1](https://github.com/DestyPwnsU/IconXray/releases/latest)** (portable zip, no installer).
 
 1. Download `IconXray-v1.0.1-win64.zip` and `SHA256SUMS.txt`.
 2. Check the zip hash: `Get-FileHash .\IconXray-v1.0.1-win64.zip -Algorithm SHA256` (must match `SHA256SUMS.txt`).
