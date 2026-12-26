@@ -13,6 +13,14 @@ Real desktop icons stay hidden until your cursor gets close, then fade in smooth
 
 <p align="center"><img width="400" height="225" alt="IconXray 1.0.1" src="https://github.com/user-attachments/assets/7d40acda-b33b-40d7-bbb5-457bfbec5dec" /></p>
 
+## Support IconXray
+
+IconXray is free and open source. If it makes your desktop better, you can support its development with a donation on GitHub. Donations are optional and every feature stays free.
+
+<p align="center">
+  <a href="https://github.com/sponsors/DestyPwnsU"><img src="https://img.shields.io/badge/SPONSOR-github.com%2Fsponsors%2FDestyPwnsU-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor DestyPwnsU on GitHub"></a>
+</p>
+
 ## Why you'll like it
 
 - **A tidy desktop at rest.** Icons fade away so your wallpaper and widgets can shine.
