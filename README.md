@@ -11,7 +11,7 @@ Real desktop icons stay hidden until your cursor gets close, then fade in smooth
   <img src="https://img.shields.io/badge/license-MIT-2ea44f?style=for-the-badge" alt="MIT License">
 </p>
 
-<p align="center"><img width="400" height="225" alt="IconXray 1.0.1" src="https://github.com/user-attachments/assets/7d40acda-b33b-40d7-bbb5-457bfbec5dec" /></p>
+<p align="center"><img width="400" height="225" alt="IconXray 1.0.0 preview" src="assets/preview/preview.gif" /></p>
 
 ## Support IconXray
 
